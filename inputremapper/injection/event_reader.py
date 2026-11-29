@@ -62,6 +62,7 @@ class EventReader:
         context: Context,
         source: evdev.InputDevice,
         stop_event: asyncio.Event,
+        origin_aliases: dict[tuple[int, int], DeviceHash] | None = None,
     ) -> None:
         """Initialize all mapping_handlers
 
@@ -69,11 +70,15 @@ class EventReader:
         ----------
         source
             where to read keycodes from
+        origin_aliases
+            optional mapping of (type, code) to a canonical DeviceHash so events from
+            sibling NKRO interfaces route to the preset's primary device hash
         """
         self._device_hash = get_device_hash(source)
         self._source = source
         self.context = context
         self.stop_event = stop_event
+        self._origin_aliases = origin_aliases or {}
 
     def stop(self) -> None:
         """Stop the reader."""
@@ -194,10 +199,11 @@ class EventReader:
             try:
                 # Fire and forget, so that handlers and listeners can take their time,
                 # if they want to wait for something special to happen.
+                origin_hash = self._origin_aliases.get(
+                    (event.type, event.code), self._device_hash
+                )
                 asyncio.ensure_future(
-                    self.handle(
-                        InputEvent.from_event(event, origin_hash=self._device_hash)
-                    )
+                    self.handle(InputEvent.from_event(event, origin_hash=origin_hash))
                 )
             except Exception as e:
                 logger.error("Handling event %s failed with %s", event, type(e))
