@@ -49,7 +49,7 @@ class CombinationHandler(MappingHandler):
     _output_previously_active: bool
     _sub_handler: MappingHandler
     _handled_input_hashes: list[Hashable]
-    _requires_a_release: dict[tuple[int, int], DeviceHash]
+    _requires_a_release: dict[tuple[int, int], DeviceHash | None]
 
     def __init__(
         self,
@@ -206,7 +206,10 @@ class CombinationHandler(MappingHandler):
         # release is injected as well. So we get two release events in that case:
         # one for the key, and one for the output.
         assert event.is_pressed() == 0, f"expected {event.is_pressed()} to be 0"
-        return bool(self._requires_a_release.pop(event.type_and_code, None))
+        if event.type_and_code not in self._requires_a_release:
+            return False
+        self._requires_a_release.pop(event.type_and_code)
+        return True
 
     def _require_release_later(
         self,
@@ -217,7 +220,9 @@ class CombinationHandler(MappingHandler):
         """Remember if this key-down event will need a release event later on."""
         assert event.is_pressed() == 1
         if require:
-            self._requires_a_release[event.type_and_code] = get_device_hash(source)
+            self._requires_a_release[event.type_and_code] = (
+                get_device_hash(source) if event.origin_hash is not None else None
+            )
         else:
             self._requires_a_release.pop(event.type_and_code, None)
 
@@ -248,8 +253,14 @@ class CombinationHandler(MappingHandler):
         logger.debug("Forwarding release for %s", self.mapping.input_combination)
 
         for input_config in keys_to_release:
-            origin_hash = self._requires_a_release.get(input_config.type_and_code)
+            if input_config.type_and_code not in self._requires_a_release:
+                continue
+
+            origin_hash = self._requires_a_release[input_config.type_and_code]
             if origin_hash is None:
+                logger.error(
+                    f"Can't forward due to missing origin_hash in {input_config!r}"
+                )
                 continue
 
             forward_to = self._context.get_forward_uinput(origin_hash)
