@@ -33,6 +33,7 @@ from inputremapper.injection.mapping_handlers.mapping_handler import (
 )
 from inputremapper.input_event import InputEvent
 from inputremapper.logging.logger import logger
+from inputremapper.utils import DeviceHash, get_device_hash
 
 if TYPE_CHECKING:
     from inputremapper.injection.context import Context
@@ -48,7 +49,7 @@ class CombinationHandler(MappingHandler):
     _output_previously_active: bool
     _sub_handler: MappingHandler
     _handled_input_hashes: list[Hashable]
-    _requires_a_release: dict[tuple[int, int], bool]
+    _requires_a_release: dict[tuple[int, int], DeviceHash]
 
     def __init__(
         self,
@@ -117,11 +118,13 @@ class CombinationHandler(MappingHandler):
                 return self._handle_freshly_deactivated(event, source)
         else:
             if is_pressed:
-                return self._handle_no_change_press(event)
+                return self._handle_no_change_press(event, source)
             else:
                 return self._handle_no_change_release(event)
 
-    def _handle_no_change_press(self, event: InputEvent) -> bool:
+    def _handle_no_change_press(
+        self, event: InputEvent, source: evdev.InputDevice
+    ) -> bool:
         """A key was pressed, but this doesn't change the combinations activation state.
         Can only happen if either the combination wasn't already active, or a duplicate
         key-down event arrived (EV_ABS?)
@@ -129,7 +132,7 @@ class CombinationHandler(MappingHandler):
         # self._output_previously_active is negated, because if the output is active, a
         # key-down event triggered it, which then did not get forwarded, therefore
         # it doesn't require a release.
-        self._require_release_later(not self._output_previously_active, event)
+        self._require_release_later(not self._output_previously_active, event, source)
         # output is active: consume the event
         # output inactive: forward the event
         return self._output_previously_active
@@ -163,7 +166,7 @@ class CombinationHandler(MappingHandler):
 
         # Only if the sub-handler return False, we need a release-event later.
         # If it handled the event, the user never sees this key-down event.
-        self._require_release_later(not sub_handler_result, event)
+        self._require_release_later(not sub_handler_result, event, source)
         return sub_handler_result
 
     def _handle_freshly_deactivated(
@@ -203,12 +206,20 @@ class CombinationHandler(MappingHandler):
         # release is injected as well. So we get two release events in that case:
         # one for the key, and one for the output.
         assert event.is_pressed() == 0, f"expected {event.is_pressed()} to be 0"
-        return self._requires_a_release.pop(event.type_and_code, False)
+        return bool(self._requires_a_release.pop(event.type_and_code, None))
 
-    def _require_release_later(self, require: bool, event: InputEvent) -> None:
+    def _require_release_later(
+        self,
+        require: bool,
+        event: InputEvent,
+        source: evdev.InputDevice,
+    ) -> None:
         """Remember if this key-down event will need a release event later on."""
         assert event.is_pressed() == 1
-        self._requires_a_release[event.type_and_code] = require
+        if require:
+            self._requires_a_release[event.type_and_code] = get_device_hash(source)
+        else:
+            self._requires_a_release.pop(event.type_and_code, None)
 
     def reset(self) -> None:
         self._sub_handler.reset()
@@ -237,14 +248,8 @@ class CombinationHandler(MappingHandler):
         logger.debug("Forwarding release for %s", self.mapping.input_combination)
 
         for input_config in keys_to_release:
-            if not self._requires_a_release.get(input_config.type_and_code):
-                continue
-
-            origin_hash = input_config.origin_hash
+            origin_hash = self._requires_a_release.get(input_config.type_and_code)
             if origin_hash is None:
-                logger.error(
-                    f"Can't forward due to missing origin_hash in {input_config!r}"
-                )
                 continue
 
             forward_to = self._context.get_forward_uinput(origin_hash)
