@@ -203,9 +203,7 @@ class EventReader:
                     (event.type, event.code), self._device_hash
                 )
                 asyncio.ensure_future(
-                    self.handle(
-                        InputEvent.from_event(event, origin_hash=origin_hash)
-                    )
+                    self.handle(InputEvent.from_event(event, origin_hash=origin_hash))
                 )
             except Exception as e:
                 logger.error("Handling event %s failed with %s", event, type(e))
