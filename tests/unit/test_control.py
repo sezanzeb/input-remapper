@@ -33,6 +33,7 @@ from inputremapper.configs.preset import Preset
 from inputremapper.daemon import Daemon
 from inputremapper.groups import groups
 from inputremapper.injection.global_uinputs import FrontendUInput, GlobalUInputs
+from inputremapper.injection.injector import InjectorState
 from inputremapper.injection.mapping_handlers.mapping_parser import MappingParser
 from tests.lib.logger import logger
 from tests.lib.test_setup import test_setup
@@ -313,6 +314,37 @@ class TestControl(unittest.TestCase):
         )
         self.assertEqual(len(stop_all_history), 1)
         self.assertEqual(stop_all_history[0], ())
+
+    def test_get_state(self):
+        group = groups.find(key="Foo Device 2")
+        assert group is not None
+
+        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
+        self.input_remapper_control.set_daemon(daemon)
+
+        # Nothing was started for this device yet
+        with patch("builtins.print") as print_mock:
+            self.input_remapper_control.communicate(
+                command="get-state",
+                config_dir=None,
+                preset=None,
+                device=group.key,
+            )
+        print_mock.assert_called_once_with("UNKNOWN")
+
+        # The dbus proxy returns plain strings instead of InjectorState objects
+        for state in (InjectorState.RUNNING, "RUNNING"):
+            with self.subTest(state=state):
+                with patch.object(daemon, "get_state", return_value=state) as get_state:
+                    with patch("builtins.print") as print_mock:
+                        self.input_remapper_control.communicate(
+                            command="get-state",
+                            config_dir=None,
+                            preset=None,
+                            device=group.paths[0],
+                        )
+                get_state.assert_called_once_with(group.key)
+                print_mock.assert_called_once_with("RUNNING")
 
     @patch.object(Daemon, "quit")
     def test_quit(self, quit_mock: MagicMock) -> None:

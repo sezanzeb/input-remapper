@@ -45,6 +45,7 @@ class Commands(Enum):
     AUTOLOAD = "autoload"
     START = "start"
     STOP = "stop"
+    GET_STATE = "get-state"
     STOP_ALL = "stop-all"
     SUSPEND = "suspend"
     RESUME = "resume"
@@ -179,6 +180,9 @@ class InputRemapperControlBin:
         if command == Commands.STOP.value:
             self._stop(device)
 
+        if command == Commands.GET_STATE.value:
+            self._get_state(device)
+
         if command == Commands.STOP_ALL.value:
             self.daemon.stop_all()
 
@@ -231,6 +235,14 @@ class InputRemapperControlBin:
     def _stop(self, device: str) -> None:
         group = self._load_group(device)
         self.daemon.stop_injecting(group.key)
+
+    def _get_state(self, device: str) -> None:
+        from inputremapper.injection.injector import InjectorState
+
+        group = self._load_group(device)
+        state = self.daemon.get_state(group.key)
+        # The dbus proxy returns a plain string, the Daemon class an InjectorState.
+        print(InjectorState(state).value)
 
     def _quit(self) -> None:
         try:
