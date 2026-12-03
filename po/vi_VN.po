@@ -1,0 +1,560 @@
+# Vietnamese translation for input-remapper.
+# Copyright (C) 2026 sezanzeb <4t1pzast9@mozmail.com>
+# This file is distributed under the same license as the input-remapper package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: input-remapper\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 16:05+0700\n"
+"PO-Revision-Date: 2026-12-03 16:06+0700\n"
+"Last-Translator: thangtranitwork <thangtran.it.work@gmail.com>\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: inputremapper/configs/mapping.py:427
+#, python-format
+msgid ""
+"\n"
+"If you mean to create a key or macro mapping go to the advanced input "
+"configuration and set a \"Trigger Threshold\" for \"%s\""
+msgstr ""
+"\n"
+"Nếu bạn muốn tạo ánh xạ phím hoặc macro, hãy vào cấu hình đầu vào nâng cao "
+"và đặt \"Ngưỡng kích hoạt\" cho \"%s\""
+
+#: inputremapper/configs/mapping.py:443
+msgid ""
+"\n"
+"If you mean to create an analog axis mapping go to the advanced input "
+"configuration and set an input to \"Use as Analog\"."
+msgstr ""
+"\n"
+"Nếu bạn muốn tạo ánh xạ trục analog, hãy vào cấu hình đầu vào nâng cao và "
+"đặt đầu vào thành \"Dùng như analog\"."
+
+#: inputremapper/gui/controller.py:715
+msgid ""
+"\n"
+"The input \"{}\" will be used as analog input."
+msgstr ""
+"\n"
+"Đầu vào \"{}\" sẽ được dùng làm đầu vào analog."
+
+#: inputremapper/gui/controller.py:699
+msgid ""
+"\n"
+"This will remove \"{}\" from the text input!"
+msgstr ""
+"\n"
+"Thao tác này sẽ xóa \"{}\" khỏi ô nhập văn bản!"
+
+#: inputremapper/gui/controller.py:720
+msgid ""
+"\n"
+"You need to record an analog input."
+msgstr ""
+"\n"
+"Bạn cần ghi lại một đầu vào analog."
+
+#: data/input-remapper.glade:602
+msgid " (recording ...)"
+msgstr " (đang ghi ...)"
+
+#: inputremapper/gui/controller.py:173
+#, python-format
+msgid "%d Mapping errors at \"%s\", hover for info"
+msgstr "%d lỗi ánh xạ tại \"%s\", di chuột để xem chi tiết"
+
+#: inputremapper/gui/controller.py:582
+msgid ", CTRL + DEL to stop"
+msgstr ", nhấn CTRL + DEL để dừng"
+
+#: data/input-remapper.glade:1520
+msgid "About"
+msgstr "Giới thiệu"
+
+#: data/input-remapper.glade:480
+msgid ""
+"Activate this to load the preset next time the device connects, or when the "
+"user logs in"
+msgstr ""
+"Bật tùy chọn này để tự động tải preset khi thiết bị kết nối lại hoặc khi "
+"người dùng đăng nhập"
+
+#: data/input-remapper.glade:633
+msgid "Add"
+msgstr "Thêm"
+
+#: inputremapper/gui/components/editor.py:572
+msgid "Add a mapping first"
+msgstr "Hãy thêm một ánh xạ trước"
+
+#: data/input-remapper.glade:664 data/input-remapper.glade:1717
+msgid "Advanced"
+msgstr "Nâng cao"
+
+#: data/input-remapper.glade:831 data/input-remapper.glade:1176
+msgid "Analog Axis"
+msgstr "Trục analog"
+
+#: inputremapper/gui/controller.py:580
+#, python-format
+msgid "Applied preset \"%s\""
+msgstr "Đã áp dụng preset \"%s\""
+
+#: data/input-remapper.glade:376
+msgid "Apply"
+msgstr "Áp dụng"
+
+#: inputremapper/gui/controller.py:441
+#, python-format
+msgid "Are you sure you want to delete the preset \"%s\"?"
+msgstr "Bạn có chắc chắn muốn xóa preset \"%s\" không?"
+
+#: inputremapper/gui/controller.py:487
+msgid "Are you sure you want to delete this mapping?"
+msgstr "Bạn có chắc chắn muốn xóa ánh xạ này không?"
+
+#: data/input-remapper.glade:468
+msgid "Autoload"
+msgstr "Tự động tải"
+
+#: data/input-remapper.glade:912
+msgid "Available output axes are affected by the Target setting."
+msgstr "Các trục đầu ra khả dụng phụ thuộc vào thiết lập Thiết bị đích."
+
+#: inputremapper/gui/controller.py:541
+msgid "Cannot apply empty preset file"
+msgstr "Không thể áp dụng tệp preset trống"
+
+#: inputremapper/gui/components/editor.py:240
+msgid "Change Mapping Name"
+msgstr "Đổi tên ánh xạ"
+
+#: data/input-remapper.glade:410
+msgid "Copy"
+msgstr "Sao chép"
+
+#: data/input-remapper.glade:247
+msgid "Create a new preset"
+msgstr "Tạo preset mới"
+
+#: data/input-remapper.glade:983
+msgid "Deadzone"
+msgstr "Vùng chết (Deadzone)"
+
+#: data/input-remapper.glade:426 data/input-remapper.glade:678
+msgid "Delete"
+msgstr "Xóa"
+
+#: data/input-remapper.glade:682
+msgid "Delete this entry"
+msgstr "Xóa mục này"
+
+#: data/input-remapper.glade:430
+msgid "Delete this preset"
+msgstr "Xóa preset này"
+
+#: data/input-remapper.glade:220
+msgid "Device Name"
+msgstr "Tên thiết bị"
+
+#: data/input-remapper.glade:206
+msgid "Devices"
+msgstr "Thiết bị"
+
+#: data/input-remapper.glade:414
+msgid "Duplicate this preset"
+msgstr "Nhân bản preset này"
+
+#: data/input-remapper.glade:1266
+msgid "Editor"
+msgstr "Trình chỉnh sửa"
+
+#: inputremapper/configs/mapping.py:79
+msgid "Empty Mapping"
+msgstr "Ánh xạ trống"
+
+#: inputremapper/gui/components/suspend_button.py:74
+msgid "Enable all suspended presets"
+msgstr "Kích hoạt lại tất cả preset đang tạm dừng"
+
+#: data/input-remapper.glade:37
+msgid "Enable system tray"
+msgstr "Bật khay hệ thống"
+
+#: inputremapper/gui/components/settings.py:65
+msgid "Enable system tray (Started manually)"
+msgstr "Bật khay hệ thống (Khởi động thủ công)"
+
+#: inputremapper/gui/components/editor.py:416
+msgid "Enter your output here"
+msgstr "Nhập đầu ra tại đây"
+
+#: inputremapper/gui/controller.py:613
+#, python-format
+msgid "Error applying preset \"%s\""
+msgstr "Lỗi khi áp dụng preset \"%s\""
+
+#: data/input-remapper.glade:1861
+msgid "Event Specific"
+msgstr "Theo sự kiện"
+
+#: data/input-remapper.glade:1067
+msgid "Expo"
+msgstr "Độ cong (Expo)"
+
+#: inputremapper/gui/controller.py:570 inputremapper/gui/controller.py:591
+#, python-format
+msgid "Failed to apply preset \"%s\""
+msgstr "Không thể áp dụng preset \"%s\""
+
+#: inputremapper/gui/user_interface.py:427
+#: inputremapper/gui/components/settings.py:94
+msgid "Failed to start \"input-remapper-tray --gui-spawned\""
+msgstr "Không thể khởi chạy \"input-remapper-tray --gui-spawned\""
+
+#: data/input-remapper.glade:1025
+msgid "Gain"
+msgstr "Độ nhạy (Gain)"
+
+#: data/input-remapper.glade:1835
+msgid "General"
+msgstr "Chung"
+
+#: data/input-remapper.glade:1405
+msgid "Help"
+msgstr "Trợ giúp"
+
+#: data/input-remapper.glade:568
+msgid "Input"
+msgstr "Đầu vào"
+
+#: data/input-remapper.glade:1354
+msgid "Input Remapper"
+msgstr "Input Remapper"
+
+#: data/input-remapper.glade:1145
+msgid "Input cutoff"
+msgstr "Ngưỡng cắt đầu vào"
+
+#: data/input-remapper.glade:818 data/input-remapper.glade:1238
+msgid "Key or Macro"
+msgstr "Phím hoặc Macro"
+
+#: data/input-remapper.glade:1900
+msgid ""
+"Map this input to an Analog Axis. Only possible for analog inputs and mice."
+msgstr ""
+"Ánh xạ đầu vào này sang một Trục analog. Chỉ khả dụng cho đầu vào analog và "
+"chuột."
+
+#: inputremapper/configs/mapping.py:450
+msgid "Missing macro or key"
+msgstr "Thiếu macro hoặc phím"
+
+#: data/input-remapper.glade:243
+msgid "New"
+msgstr "Mới"
+
+#: inputremapper/gui/components/editor.py:1002
+msgid "No Axis"
+msgstr "Không có trục"
+
+#: data/input-remapper.glade:779
+msgid "Output"
+msgstr "Đầu ra"
+
+#: data/input-remapper.glade:920
+msgid "Output axis"
+msgstr "Trục đầu ra"
+
+#: inputremapper/gui/controller.py:427 inputremapper/gui/controller.py:502
+msgid "Permission denied!"
+msgstr "Không có quyền thực hiện!"
+
+#: data/input-remapper.glade:345
+msgid "Preset Name"
+msgstr "Tên preset"
+
+#: data/input-remapper.glade:330
+msgid "Presets"
+msgstr "Presets"
+
+#: data/input-remapper.glade:648
+msgid "Record"
+msgstr "Ghi"
+
+#: data/input-remapper.glade:652
+msgid "Record a button of your device that should be remapped"
+msgstr "Ghi lại nút trên thiết bị mà bạn muốn ánh xạ lại"
+
+#: inputremapper/gui/components/editor.py:581
+msgid "Record input first"
+msgstr "Hãy ghi đầu vào trước"
+
+#: inputremapper/gui/components/editor.py:65
+msgid "Record the input first"
+msgstr "Hãy ghi đầu vào trước"
+
+#: data/input-remapper.glade:1807
+msgid ""
+"Release all inputs which are part of the combination before the mapping is "
+"injected"
+msgstr ""
+"Nhả tất cả các đầu vào thuộc tổ hợp phím trước khi thực thi ánh xạ"
+
+#: data/input-remapper.glade:1810
+msgid "Release input"
+msgstr "Nhả đầu vào"
+
+#: data/input-remapper.glade:1782
+msgid "Release timeout"
+msgstr "Thời gian chờ nhả"
+
+#: inputremapper/configs/mapping.py:412
+msgid "Remove the Analog Output Axis when specifying a macro or key output"
+msgstr "Hãy bỏ chọn Trục đầu ra analog khi chỉ định đầu ra là phím hoặc macro"
+
+#: inputremapper/configs/mapping.py:404
+msgid ""
+"Remove the macro or key from the macro input field when specifying an analog "
+"output"
+msgstr ""
+"Hãy xóa phím hoặc macro khỏi ô nhập macro khi chỉ định đầu ra dạng analog"
+
+#: data/input-remapper.glade:1875
+msgid "Remove this input"
+msgstr "Xóa đầu vào này"
+
+#: data/input-remapper.glade:452
+msgid "Rename"
+msgstr "Đổi tên"
+
+#: inputremapper/gui/components/suspend_button.py:105
+msgid "Resume"
+msgstr "Tiếp tục"
+
+#: data/input-remapper.glade:510
+msgid "Save the entered name"
+msgstr "Lưu tên đã nhập"
+
+#: data/input-remapper.glade:1548
+msgid ""
+"See <a href=\"https://github.com/sezanzeb/input-remapper/blob/HEAD/readme/"
+"usage.md\">usage.md</a> online on github for comprehensive information.\n"
+"\n"
+"A \"key + key + ... + key\" syntax can be used to trigger key combinations. "
+"For example \"Control_L + a\".\n"
+"\n"
+"Writing \"disable\" as a mapping disables a key.\n"
+"\n"
+"Macros allow multiple characters to be written with a single key-press. "
+"Information about programming them is available online on github. See <a "
+"href=\"https://github.com/sezanzeb/input-remapper/blob/HEAD/readme/"
+"macros.md\">macros.md</a> and <a href=\"https://github.com/sezanzeb/input-"
+"remapper/blob/HEAD/readme/examples.md\">examples.md</a>"
+msgstr ""
+"Xem <a href=\"https://github.com/sezanzeb/input-remapper/blob/HEAD/readme/"
+"usage.md\">usage.md</a> trên GitHub để biết thông tin chi tiết.\n"
+"\n"
+"Có thể dùng cú pháp \"key + key + ... + key\" để kích hoạt tổ hợp phím. Ví "
+"dụ: \"Control_L + a\".\n"
+"\n"
+"Nhập \"disable\" làm ánh xạ để vô hiệu hóa một phím.\n"
+"\n"
+"Macro cho phép nhập nhiều ký tự chỉ với một lần nhấn phím. Hướng dẫn lập "
+"trình macro có sẵn trên GitHub, xem <a href=\"https://github.com/sezanzeb/"
+"input-remapper/blob/HEAD/readme/macros.md\">macros.md</a> và <a "
+"href=\"https://github.com/sezanzeb/input-remapper/blob/HEAD/readme/examples."
+"md\">examples.md</a>"
+
+#: data/input-remapper.glade:1388
+msgid "Settings"
+msgstr "Cài đặt"
+
+#: data/input-remapper.glade:1689
+msgid "Shortcuts"
+msgstr "Phím tắt"
+
+#: data/input-remapper.glade:1591
+msgid ""
+"Shortcuts only work while keys are not being recorded and the gui is in "
+"focus."
+msgstr ""
+"Phím tắt chỉ hoạt động khi không đang ghi phím và cửa sổ ứng dụng đang được "
+"chọn."
+
+#: data/input-remapper.glade:380
+msgid "Start injecting. Don't hold down any keys while the injection starts"
+msgstr "Bắt đầu áp dụng. Không giữ bất kỳ phím nào trong lúc khởi chạy"
+
+#: inputremapper/gui/controller.py:565
+msgid "Starting injection..."
+msgstr "Đang khởi chạy..."
+
+#: data/input-remapper.glade:259 data/input-remapper.glade:392
+msgid "Stop"
+msgstr "Dừng"
+
+#: inputremapper/gui/controller.py:643
+msgid "Stopped the injection"
+msgstr "Đã dừng áp dụng"
+
+#: data/input-remapper.glade:263 data/input-remapper.glade:396
+msgid ""
+"Stops the Injection for the selected device,\n"
+"gives your keys their original function back\n"
+"Shortcut: ctrl + del"
+msgstr ""
+"Dừng áp dụng ánh xạ cho thiết bị đang chọn,\n"
+"khôi phục chức năng gốc của các phím\n"
+"Phím tắt: ctrl + del"
+
+#: inputremapper/gui/components/suspend_button.py:106
+msgid "Suspend"
+msgstr "Tạm dừng"
+
+#: data/input-remapper.glade:870
+msgid "Target"
+msgstr "Thiết bị đích"
+
+#: inputremapper/gui/components/suspend_button.py:82
+msgid "Temporarily pause all active presets"
+msgstr "Tạm thời dừng tất cả các preset đang hoạt động"
+
+#: data/input-remapper.glade:1136
+msgid ""
+"The Speed at which the Input is considered at maximum.\n"
+"Only relevant when mapping relative inputs (e.g. mouse) to absolute outputs "
+"(e.g. gamepad)"
+msgstr ""
+"Tốc độ mà tại đó đầu vào được coi là đạt mức tối đa.\n"
+"Chỉ áp dụng khi ánh xạ đầu vào tương đối (ví dụ: chuột) sang đầu ra tuyệt "
+"đối (ví dụ: tay cầm)"
+
+#: inputremapper/configs/mapping.py:437
+#, python-format
+msgid "The input specifies a key, but the output type is not \"%s\"."
+msgstr "Đầu vào là một phím, nhưng loại đầu ra không phải \"%s\"."
+
+#: inputremapper/configs/mapping.py:417
+msgid "The input specifies an analog axis, but no output axis is selected."
+msgstr "Đầu vào là một trục analog, nhưng chưa chọn trục đầu ra nào."
+
+#: data/input-remapper.glade:861
+msgid "The type of device this mapping is emulating."
+msgstr "Loại thiết bị mà ánh xạ này đang mô phỏng."
+
+#: data/input-remapper.glade:1930
+msgid "Trigger threshold"
+msgstr "Ngưỡng kích hoạt"
+
+#: data/input-remapper.glade:801
+msgid "Type"
+msgstr "Loại"
+
+#: data/input-remapper.glade:1572
+msgid "Usage"
+msgstr "Cách sử dụng"
+
+#: inputremapper/gui/controller.py:513
+msgid "Use \"Stop\" to stop before editing"
+msgstr "Nhấn \"Dừng\" để dừng trước khi chỉnh sửa"
+
+#: data/input-remapper.glade:1904
+msgid "Use as analog"
+msgstr "Dùng như analog"
+
+#: data/input-remapper.glade:1465
+msgid "Version unknown"
+msgstr "Phiên bản không xác định"
+
+#: data/input-remapper.glade:1192
+msgid "What should be written. For example KEY_A"
+msgstr "Nội dung sẽ được xuất ra. Ví dụ: KEY_A"
+
+#: inputremapper/gui/controller.py:697
+msgid "You are about to change the mapping to analog."
+msgstr "Bạn sắp chuyển ánh xạ này sang dạng analog."
+
+#: data/input-remapper.glade:1219
+msgid "You can copy this text into the output"
+msgstr "Bạn có thể sao chép văn bản này vào phần đầu ra"
+
+#: data/input-remapper.glade:1482
+msgid ""
+"You can find more information and report bugs at\n"
+"<a href=\"https://github.com/sezanzeb/input-remapper\">https://github.com/"
+"sezanzeb/input-remapper</a>"
+msgstr ""
+"Bạn có thể tìm thêm thông tin và báo lỗi tại\n"
+"<a href=\"https://github.com/sezanzeb/input-remapper\">https://github.com/"
+"sezanzeb/input-remapper</a>"
+
+#: inputremapper/gui/controller.py:543
+msgid "You need to add mappings first"
+msgstr "Bạn cần thêm ánh xạ trước"
+
+#: inputremapper/gui/controller.py:277
+msgid ""
+"Your system might reinterpret combinations with those after they are "
+"injected, and by doing so break them. Play around with the advanced "
+"\"Release Input\" toggle."
+msgstr ""
+"Hệ thống có thể diễn giải lại các tổ hợp có chứa các phím này sau khi áp "
+"dụng và làm chúng hoạt động sai. Hãy thử điều chỉnh tùy chọn nâng cao \"Nhả "
+"đầu vào\"."
+
+#: data/input-remapper.glade:1623
+msgid "closes the application"
+msgstr "đóng ứng dụng"
+
+#: data/input-remapper.glade:1611
+msgid "ctrl + del"
+msgstr "ctrl + del"
+
+#: data/input-remapper.glade:1635
+msgid "ctrl + q"
+msgstr "ctrl + q"
+
+#: data/input-remapper.glade:1647
+msgid "ctrl + r"
+msgstr "ctrl + r"
+
+#: inputremapper/gui/controller.py:275
+msgid "ctrl, alt and shift may not combine properly"
+msgstr "ctrl, alt và shift có thể không kết hợp đúng cách"
+
+#: inputremapper/gui/data_manager.py:57
+msgid "new preset"
+msgstr "preset mới"
+
+#: data/input-remapper.glade:589 inputremapper/gui/user_interface.py:400
+msgid "no input configured"
+msgstr "chưa cấu hình đầu vào"
+
+#: data/input-remapper.glade:1659
+msgid "refreshes the device list"
+msgstr "làm mới danh sách thiết bị"
+
+#: data/input-remapper.glade:1671
+msgid "stops the injection"
+msgstr "dừng áp dụng ánh xạ"
+
+#: data/input-remapper.glade:1502
+msgid ""
+"© 2026 Sezanzeb 4t1pzast9@mozmail.com\n"
+"This program comes with absolutely no warranty.\n"
+"See the <a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GNU General "
+"Public License, version 3 or later</a> for details."
+msgstr ""
+"© 2026 Sezanzeb 4t1pzast9@mozmail.com\n"
+"Chương trình này đi kèm hoàn toàn không có bảo hành.\n"
+"Xem <a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">Giấy phép Công "
+"cộng GNU, phiên bản 3 trở lên</a> để biết chi tiết."
