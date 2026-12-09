@@ -38,6 +38,7 @@ from inputremapper.logging.logger import logger
 from inputremapper.user import UserUtils
 
 if TYPE_CHECKING:
+    from inputremapper.daemon import DaemonProxy
     from inputremapper.groups import _Group
 
 
@@ -78,6 +79,7 @@ class InputRemapperControlBin:
     ) -> None:
         self.global_config = global_config
         self.migrations = migrations
+        self.daemon: DaemonProxy | None = None
 
     @staticmethod
     def main(options: Options) -> None:
@@ -144,6 +146,12 @@ class InputRemapperControlBin:
         logger.setLevel(logging.ERROR)
         from inputremapper.groups import groups
 
+        if self.daemon is None:
+            from inputremapper.daemon import Daemon
+
+            self.daemon = Daemon.connect(fallback=False)
+
+        groups.loads(self.daemon.get_groups())
         for group in groups.get_groups():
             print(group.key)
 
@@ -270,13 +278,25 @@ class InputRemapperControlBin:
             logger.error("--device missing")
             sys.exit(3)
 
-        # groups.find would also refresh it, but explicit is better than implicit
-        groups.refresh()
+        # Fetch device groups from the daemon (which runs with root privileges)
+        # so non-root CLI users can access devices they cannot open in /dev/input.
+        if self.daemon is not None:
+            groups.loads(self.daemon.get_groups())
 
         if device.startswith("/dev"):
             group = groups.find(path=device)
         else:
             group = groups.find(key=device)
+
+        # If running as root (e.g. triggered by udev immediately on hotplug) and the
+        # daemon's cached group list didn't include the newly added device yet,
+        # refresh locally as a fallback.
+        if group is None and UserUtils.user == "root":
+            groups.refresh()
+            if device.startswith("/dev"):
+                group = groups.find(path=device)
+            else:
+                group = groups.find(key=device)
 
         if group is None:
             logger.error(

@@ -20,9 +20,11 @@
 """Testing the input-remapper-control command"""
 
 import collections
+import io
 import os
 import time
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import MagicMock, patch
 
 from inputremapper.bin.input_remapper_control import InputRemapperControlBin
@@ -402,6 +404,64 @@ class TestControl(unittest.TestCase):
             os_system_patch.assert_called_once()
             self.assertIn("input-remapper-service", os_system_patch.call_args.args[0])
             self.assertIn("-d", os_system_patch.call_args.args[0])
+
+    def test_list_devices_uses_daemon(self):
+        # Capture serialized groups as seen by the root daemon, then clear local
+        # groups to simulate a non-root user without /dev/input/* read access.
+        daemon_groups_dump = groups.dumps()
+        expected_keys = [group.key for group in groups.get_groups()]
+        self.assertGreater(len(expected_keys), 0)
+        try:
+            groups.loads("[]")
+
+            daemon = MagicMock()
+            daemon.get_groups.return_value = daemon_groups_dump
+            self.input_remapper_control.set_daemon(daemon)
+
+            stdout = io.StringIO()
+            with (
+                patch.object(groups, "refresh") as refresh_mock,
+                redirect_stdout(stdout),
+            ):
+                self.input_remapper_control.list_devices()
+
+            daemon.get_groups.assert_called_once()
+            refresh_mock.assert_not_called()
+            self.assertEqual(stdout.getvalue().strip().splitlines(), expected_keys)
+        finally:
+            groups.loads(daemon_groups_dump)
+
+    def test_start_stop_uses_daemon_groups_without_local_permissions(self):
+        group = groups.find(key="Foo Device 2")
+        assert group is not None
+        preset = "preset9"
+        daemon_groups_dump = groups.dumps()
+        try:
+            groups.loads("[]")
+
+            daemon = MagicMock()
+            daemon.get_groups.return_value = daemon_groups_dump
+            self.input_remapper_control.set_daemon(daemon)
+
+            with patch.object(groups, "refresh") as refresh_mock:
+                self.input_remapper_control.communicate(
+                    command="start",
+                    config_dir=None,
+                    preset=preset,
+                    device=group.key,
+                )
+                self.input_remapper_control.communicate(
+                    command="stop",
+                    config_dir=None,
+                    preset=None,
+                    device=group.paths[0],
+                )
+
+            refresh_mock.assert_not_called()
+            daemon.start_injecting.assert_called_once_with(group.key, preset)
+            daemon.stop_injecting.assert_called_once_with(group.key)
+        finally:
+            groups.loads(daemon_groups_dump)
 
 
 if __name__ == "__main__":
