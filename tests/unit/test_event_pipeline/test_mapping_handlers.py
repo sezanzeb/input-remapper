@@ -369,7 +369,7 @@ class TestCombinationHandler(BaseTests, unittest.IsolatedAsyncioTestCase):
                 value=1,
                 origin_hash=self.input_combination[0].origin_hash,
             ),
-            source=fixtures.foo_device_2_mouse,
+            source=evdev.InputDevice(fixtures.foo_device_2_mouse.path),
         )
         self.handler.notify(
             InputEvent.key(
@@ -377,7 +377,7 @@ class TestCombinationHandler(BaseTests, unittest.IsolatedAsyncioTestCase):
                 value=1,
                 origin_hash=self.input_combination[1].origin_hash,
             ),
-            source=fixtures.foo_device_2_keyboard,
+            source=evdev.InputDevice(fixtures.foo_device_2_keyboard.path),
         )
         self.handler.notify(
             InputEvent.key(
@@ -385,7 +385,7 @@ class TestCombinationHandler(BaseTests, unittest.IsolatedAsyncioTestCase):
                 value=1,
                 origin_hash=self.input_combination[2].origin_hash,
             ),
-            source=fixtures.gamepad,
+            source=evdev.InputDevice(fixtures.gamepad.path),
         )
 
         # 2. expect release events to be written to the correct devices, as indicated
@@ -415,7 +415,7 @@ class TestCombinationHandler(BaseTests, unittest.IsolatedAsyncioTestCase):
                 value=1,
                 origin_hash=self.input_combination[0].origin_hash,
             ),
-            source=fixtures.foo_device_2_mouse,
+            source=evdev.InputDevice(fixtures.foo_device_2_mouse.path),
         )
         self.handler.notify(
             InputEvent.key(
@@ -423,7 +423,7 @@ class TestCombinationHandler(BaseTests, unittest.IsolatedAsyncioTestCase):
                 value=1,
                 origin_hash=self.input_combination[1].origin_hash,
             ),
-            source=fixtures.foo_device_2_keyboard,
+            source=evdev.InputDevice(fixtures.foo_device_2_keyboard.path),
         )
 
         # 2. expect no release events to be written
