@@ -46,6 +46,7 @@ class Commands(Enum):
     START = "start"
     STOP = "stop"
     GET_STATE = "get-state"
+    GET_PRESET = "get-preset"
     STOP_ALL = "stop-all"
     SUSPEND = "suspend"
     RESUME = "resume"
@@ -183,6 +184,9 @@ class InputRemapperControlBin:
         if command == Commands.GET_STATE.value:
             self._get_state(device)
 
+        if command == Commands.GET_PRESET.value:
+            self._get_preset(device)
+
         if command == Commands.STOP_ALL.value:
             self.daemon.stop_all()
 
@@ -243,6 +247,11 @@ class InputRemapperControlBin:
         state = self.daemon.get_state(group.key)
         # The dbus proxy returns a plain string, the Daemon class an InjectorState.
         print(InjectorState(state).value)
+
+    def _get_preset(self, device: str) -> None:
+        group = self._load_group(device)
+        # Empty if no injection is running for this device
+        print(self.daemon.get_running_preset(group.key))
 
     def _quit(self) -> None:
         try:

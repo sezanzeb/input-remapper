@@ -346,6 +346,36 @@ class TestControl(unittest.TestCase):
                 get_state.assert_called_once_with(group.key)
                 print_mock.assert_called_once_with("RUNNING")
 
+    def test_get_preset(self):
+        group = groups.find(key="Foo Device 2")
+        assert group is not None
+
+        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
+        self.input_remapper_control.set_daemon(daemon)
+
+        # Nothing was started for this device yet
+        with patch("builtins.print") as print_mock:
+            self.input_remapper_control.communicate(
+                command="get-preset",
+                config_dir=None,
+                preset=None,
+                device=group.key,
+            )
+        print_mock.assert_called_once_with("")
+
+        with patch.object(
+            daemon, "get_running_preset", return_value="preset9"
+        ) as get_running_preset:
+            with patch("builtins.print") as print_mock:
+                self.input_remapper_control.communicate(
+                    command="get-preset",
+                    config_dir=None,
+                    preset=None,
+                    device=group.paths[0],
+                )
+        get_running_preset.assert_called_once_with(group.key)
+        print_mock.assert_called_once_with("preset9")
+
     @patch.object(Daemon, "quit")
     def test_quit(self, quit_mock: MagicMock) -> None:
         group = groups.find(key="Foo Device 2")
