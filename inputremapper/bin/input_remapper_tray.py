@@ -244,14 +244,14 @@ class InputRemapperTrayBin:
                 if not group:
                     continue
 
-                # Get state and running preset of this device
+                # Get state and active preset of this device
                 try:
                     state = self.daemon.get_state(group_key)
-                    running_preset = self.daemon.get_running_preset(group_key)
+                    active_preset = self.daemon.get_active_preset(group_key)
                 except Exception as e:
                     logger.error("Failed to query daemon for device state: %s", e)
                     state = InjectorState.UNKNOWN
-                    running_preset = ""
+                    active_preset = ""
 
                 # Available presets for this device group
                 presets = self._get_preset_names_for_group(group.name)
@@ -275,7 +275,7 @@ class InputRemapperTrayBin:
 
                 for preset_name in presets:
                     preset_item = Gtk.CheckMenuItem(label=preset_name)
-                    preset_item.set_active(is_active and running_preset == preset_name)
+                    preset_item.set_active(is_active and active_preset == preset_name)
                     preset_item.connect(
                         "activate",
                         self._on_device_preset_toggle,

@@ -346,7 +346,7 @@ class TestControl(unittest.TestCase):
                 get_state.assert_called_once_with(group.key)
                 print_mock.assert_called_once_with("RUNNING")
 
-    def test_get_preset(self):
+    def test_get_active_preset(self):
         group = groups.find(key="Foo Device 2")
         assert group is not None
 
@@ -356,7 +356,7 @@ class TestControl(unittest.TestCase):
         # Nothing was started for this device yet
         with patch("builtins.print") as print_mock:
             self.input_remapper_control.communicate(
-                command="get-preset",
+                command="get-active-preset",
                 config_dir=None,
                 preset=None,
                 device=group.key,
@@ -364,16 +364,16 @@ class TestControl(unittest.TestCase):
         print_mock.assert_called_once_with("")
 
         with patch.object(
-            daemon, "get_running_preset", return_value="preset9"
-        ) as get_running_preset:
+            daemon, "get_active_preset", return_value="preset9"
+        ) as get_active_preset:
             with patch("builtins.print") as print_mock:
                 self.input_remapper_control.communicate(
-                    command="get-preset",
+                    command="get-active-preset",
                     config_dir=None,
                     preset=None,
                     device=group.paths[0],
                 )
-        get_running_preset.assert_called_once_with(group.key)
+        get_active_preset.assert_called_once_with(group.key)
         print_mock.assert_called_once_with("preset9")
 
     @patch.object(Daemon, "quit")
