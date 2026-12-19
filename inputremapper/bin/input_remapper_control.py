@@ -33,6 +33,10 @@ from dasbus.error import DBusError
 
 from inputremapper.configs.global_config import GlobalConfig
 from inputremapper.configs.migrations import Migrations
+from inputremapper.daemon_controller import (
+    DaemonController,
+    DaemonProxy,
+)
 from inputremapper.injection.global_uinputs import FrontendUInput, GlobalUInputs
 from inputremapper.logging.logger import logger
 from inputremapper.user import UserUtils
@@ -63,7 +67,6 @@ class Internals(Enum):
 
 class Options:
     command: str
-    config_dir: str
     preset: str
     device: str
     list_devices: bool
@@ -73,6 +76,8 @@ class Options:
 
 
 class InputRemapperControlBin:
+    daemon: DaemonProxy
+
     def __init__(
         self,
         global_config: GlobalConfig,
@@ -100,17 +105,16 @@ class InputRemapperControlBin:
 
         logger.debug('Call for "%s"', sys.argv)
 
-        boot_finished_ = input_remapper_control.boot_finished()
+        boot_finished = input_remapper_control.boot_finished()
         is_root = UserUtils.user == "root"
         is_autoload = options.command == Commands.AUTOLOAD
-        config_dir_set = options.config_dir is not None
-        if is_autoload and not boot_finished_ and is_root and not config_dir_set:
+        if is_autoload and not boot_finished and is_root:
             # this is probably happening during boot time and got
             # triggered by udev. There is no need to try to inject anything if the
             # service doesn't know where to look for a config file. This avoids a lot
             # of confusing service logs. And also avoids potential for problems when
-            # input-remapper-control stresses about evdev, dbus and multiprocessing already
-            # while the system hasn't even booted completely.
+            # input-remapper-control stresses about evdev, dbus and multiprocessing
+            # already while the system hasn't even booted completely.
             logger.warning("Skipping autoload command without a logged in user")
             return
 
@@ -118,16 +122,13 @@ class InputRemapperControlBin:
             if options.command in [command.value for command in Internals]:
                 input_remapper_control.internals(options.command, options.debug)
             elif options.command in [command.value for command in Commands]:
-                from inputremapper.daemon import Daemon
-
-                daemon = Daemon.connect(fallback=False)
+                daemon = DaemonController.connect(fallback=False)
 
                 input_remapper_control.set_daemon(daemon)
 
                 input_remapper_control.communicate(
                     options.command,
                     options.device,
-                    options.config_dir,
                     options.preset,
                 )
             else:
@@ -158,7 +159,6 @@ class InputRemapperControlBin:
         self,
         command: str,
         device: str,
-        config_dir: str | None,
         preset: str,
     ) -> None:
         """Commands that require a running daemon."""
@@ -166,9 +166,6 @@ class InputRemapperControlBin:
             # probably broken tests
             logger.error("Daemon missing")
             sys.exit(5)
-
-        if config_dir is not None:
-            self._load_config(config_dir)
 
         self.ensure_migrated()
 
@@ -188,15 +185,19 @@ class InputRemapperControlBin:
             self._get_active_preset(device)
 
         if command == Commands.STOP_ALL.value:
+            logger.info("Asking daemon to stop all")
             self.daemon.stop_all()
 
         if command == Commands.SUSPEND.value:
+            logger.info("Asking daemon to suspend")
             self.daemon.set_suspended(True)
 
         if command == Commands.RESUME.value:
+            logger.info("Asking daemon to resume")
             self.daemon.set_suspended(False)
 
         if command == Commands.TOGGLE_SUSPEND.value:
+            logger.info("Asking daemon to toggle suspension")
             suspended = self.daemon.is_suspended()
             self.daemon.set_suspended(not suspended)
 
@@ -210,40 +211,28 @@ class InputRemapperControlBin:
         response = self.daemon.hello("hello")
         logger.info('Daemon answered with "%s"', response)
 
-    def _load_config(self, config_dir: str) -> None:
-        path = os.path.abspath(
-            os.path.expanduser(os.path.join(config_dir, "config.json"))
-        )
-        if not os.path.exists(path):
-            logger.error('"%s" does not exist', path)
-            sys.exit(6)
-
-        logger.info('Using config from "%s" instead', path)
-        self.global_config.load_config(path)
-
     def ensure_migrated(self) -> None:
         # import stuff late to make sure the correct log level is applied
         # before anything is logged
         # TODO since imports shouldn't run any code, this is fixed by moving towards DI
         from inputremapper.user import UserUtils
 
-        if UserUtils.user != "root":
+        if UserUtils.user == "root":
             # Might be triggered by udev, so skip the root user.
-            # This will also refresh the config of the daemon if the user changed
-            # it in the meantime.
-            # config_dir is either the cli arg or the default path in home
-            config_dir = os.path.dirname(self.global_config.path)
-            self.daemon.set_config_dir(config_dir)
-            self.migrations.migrate()
+            return
+
+        self.migrations.migrate()
 
     def _stop(self, device: str) -> None:
         group = self._load_group(device)
+        logger.info('Asking daemon to stop "%s"', group.key)
         self.daemon.stop_injecting(group.key)
 
     def _get_state(self, device: str) -> None:
         from inputremapper.injection.injector import InjectorState
 
         group = self._load_group(device)
+        logger.info('Asking daemon for state of "%s"', group.key)
         state = self.daemon.get_state(group.key)
         # The dbus proxy returns a plain string, the Daemon class an InjectorState.
         print(InjectorState(state).value)
@@ -255,6 +244,7 @@ class InputRemapperControlBin:
 
     def _quit(self) -> None:
         try:
+            logger.info("Asking daemon to quit")
             self.daemon.quit()
         except DBusError as error:
             if error.dbus_name == "org.freedesktop.DBus.Error.NoReply":
@@ -267,7 +257,7 @@ class InputRemapperControlBin:
         group = self._load_group(device)
 
         logger.info(
-            'Starting injection: "%s", "%s"',
+            'Asking daemon to start injection: "%s", "%s"',
             device,
             preset,
         )
@@ -313,7 +303,7 @@ class InputRemapperControlBin:
         # if device was specified, autoload for that one. if None autoload
         # for all devices.
         if device is None:
-            logger.info("Autoloading all")
+            logger.info("Asking daemon to autoload all")
             self.daemon.autoload(timeout=10000)
         else:
             group = self._load_group(device)
@@ -388,7 +378,7 @@ class InputRemapperControlBin:
 
         return False
 
-    def set_daemon(self, daemon) -> None:
+    def set_daemon(self, daemon: DaemonProxy) -> None:
         # TODO DI?
         self.daemon = daemon
 
@@ -405,18 +395,6 @@ class InputRemapperControlBin:
             ),
             default=None,
             metavar="NAME",
-        )
-        parser.add_argument(
-            "--config-dir",
-            action="store",
-            dest="config_dir",
-            help=(
-                "path to the config directory containing config.json, "
-                "xmodmap.json and the presets folder. "
-                "defaults to ~/.config/input-remapper/"
-            ),
-            default=None,
-            metavar="PATH",
         )
         parser.add_argument(
             "--preset",

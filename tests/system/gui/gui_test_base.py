@@ -24,7 +24,7 @@ import sys
 import time
 import unittest
 from contextlib import contextmanager
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 import evdev
 import gi
@@ -46,7 +46,8 @@ from inputremapper.bin.input_remapper_gtk import InputRemapperGtkBin
 from inputremapper.configs.global_config import GlobalConfig
 from inputremapper.configs.input_config import InputCombination, InputConfig
 from inputremapper.configs.mapping import Mapping
-from inputremapper.daemon import Daemon, DaemonProxy
+from inputremapper.daemon import Daemon
+from inputremapper.daemon_controller import DaemonController, DaemonProxy
 from inputremapper.groups import _Groups
 from inputremapper.gui.components.editor import (
     MappingSelectionLabel,
@@ -120,11 +121,19 @@ def patch_services():
         global_uinputs = GlobalUInputs(UInput)
         mapping_parser = MappingParser(global_uinputs)
 
-        return Daemon(
+        daemon = Daemon(
             global_config,
             global_uinputs,
             mapping_parser,
         )
+
+        daemon.set_dbus_signals(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+        )
+
+        return daemon
 
     with (
         patch.object(
@@ -132,7 +141,7 @@ def patch_services():
             "system",
             os_system_patch,
         ),
-        patch.object(Daemon, "connect", bootstrap_daemon),
+        patch.object(DaemonController, "connect", bootstrap_daemon),
     ):
         yield
 
