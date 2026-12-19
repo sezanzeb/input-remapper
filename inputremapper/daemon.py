@@ -121,7 +121,7 @@ class DaemonProxy(Protocol):  # pragma: no cover
 
     def start_injecting(self, group_key: str, preset: str) -> bool: ...
 
-    def get_running_preset(self, group_key: str) -> str: ...
+    def get_active_preset(self, group_key: str) -> str: ...
 
     def stop_all(self) -> None: ...
 
@@ -192,7 +192,7 @@ class Daemon:
                 <signal name='state_changed'>
                     <arg type='s' name='group_key'/>
                 </signal>
-                <method name='get_running_preset'>
+                <method name='get_active_preset'>
                     <arg type='s' name='group_key' direction='in'/>
                     <arg type='s' name='response' direction='out'/>
                 </method>
@@ -420,8 +420,8 @@ class Daemon:
         injector = self.injectors.get(group_key)
         return injector.get_state() if injector else InjectorState.UNKNOWN
 
-    def get_running_preset(self, group_key: str) -> str:
-        """Get the running preset name for a group."""
+    def get_active_preset(self, group_key: str) -> str:
+        """Get the active preset name for a group."""
         injector = self.injectors.get(group_key)
         if injector and injector.is_alive():
             return injector.preset.name or ""
