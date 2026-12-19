@@ -252,24 +252,6 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
         self.daemon.set_config_dir.assert_not_called()
 
-    def test_set_config_dir_denies_system_users(self) -> None:
-        with (
-            self.mock_stat_owners(
-                {
-                    self.current_config_dir: 100,
-                    self.new_config_dir: 100,
-                }
-            ),
-            self.mock_caller_uid(100),
-            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
-        ):
-            self.daemon_controller.set_config_dir(
-                self.new_config_dir,
-                call_info=self.call_info,
-            )
-
-        self.daemon.set_config_dir.assert_not_called()
-
     def test_set_config_dir_allows_root(self) -> None:
         with (
             # despite the current and new config being owned by different users

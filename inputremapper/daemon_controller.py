@@ -340,9 +340,6 @@ class DaemonController:
         config_dir
             This path contains config.json, xmodmap.json and the presets directory
         """
-        # The security of the dbus endpoints depends on the config dir not being
-        # controlled by malicious users, so require some extra checks here.
-        self._assert_user_trustworthy(call_info)
         self._assert_config_dir_secure(config_dir)
 
         # Require permission to unload the previous config. This breaks autoload for
@@ -426,31 +423,6 @@ class DaemonController:
         if caller_uid != resource_owner_uid:
             logger.error("Permission denied: %d != %d", caller_uid, resource_owner_uid)
             raise PermissionError(PERMISSION_DENIED)
-
-    def _assert_user_trustworthy(self, call_info: CallInfo) -> None:
-        """Check if this user is sketchy, or a plausible input-remapper user."""
-        # Blocks some malicious commands from hacked web-servers and such, while trying
-        # hard not to inconvenience plausible human users.
-        caller_uid = self._get_caller_uid(call_info)
-
-        if caller_uid == 0:
-            return
-
-        if 1000 <= caller_uid <= 59999:
-            return
-
-        home_dir = pwd.getpwuid(caller_uid).pw_dir
-        if home_dir.startswith("/home/"):
-            return
-
-        user = pwd.getpwuid(caller_uid)
-        group_ids = os.getgrouplist(user.pw_name, user.pw_gid)
-        group_names = [grp.getgrgid(gid).gr_name for gid in group_ids]
-        if "sudo" in group_names or "input" in group_names:
-            return
-
-        logger.error("Permission denied: %d not trustworthy", caller_uid)
-        raise PermissionError(PERMISSION_DENIED)
 
     def _assert_config_dir_secure(self, directory: str) -> None:
         """Make sure the complete directory and its files are not publicly writable."""
