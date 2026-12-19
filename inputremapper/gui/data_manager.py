@@ -31,7 +31,7 @@ from inputremapper.configs.keyboard_layout import KeyboardLayout
 from inputremapper.configs.mapping import Mapping
 from inputremapper.configs.paths import PathUtils
 from inputremapper.configs.preset import Preset
-from inputremapper.daemon import DaemonProxy
+from inputremapper.daemon_controller import DaemonProxy
 from inputremapper.exceptions import DataManagementError
 from inputremapper.groups import _Group
 from inputremapper.gui.gettext import _
@@ -79,7 +79,7 @@ class DataManager:
     ) -> None:
         self.message_broker = message_broker
         self._reader_client = reader_client
-        self._daemon = daemon
+        self._daemon_proxy = daemon
         self._uinputs = uinputs
         self._keyboard_layout = keyboard_layout
         uinputs.prepare_all()
@@ -93,7 +93,7 @@ class DataManager:
 
         # Keep components in sync when the suspend state changes elsewhere
         # (e.g. from the system tray), not just from this GUI.
-        self._daemon.suspended_changed.connect(self._on_suspended_changed)
+        self._daemon_proxy.suspended_changed.connect(self._on_suspended_changed)
 
     def _on_suspended_changed(self, suspended: bool) -> None:
         """Refresh the suspend state after it changed in the daemon."""
@@ -551,7 +551,7 @@ class DataManager:
         The device scan happens in the daemon, which then serializes the
         groups back over dbus to the GUI.
         """
-        self._reader_client.update_groups(self._daemon.get_groups())
+        self._reader_client.update_groups(self._daemon_proxy.get_groups())
 
     def start_combination_recording(self) -> None:
         """Record user input.
@@ -574,7 +574,7 @@ class DataManager:
         Will send "injector_state" message once the injector has stopped."""
         if not self.active_group:
             raise DataManagementError("Cannot stop injection: Group is not set")
-        self._daemon.stop_injecting(self.active_group.key)
+        self._daemon_proxy.stop_injecting(self.active_group.key)
         self.do_when_injector_state(
             {InjectorState.STOPPED}, self.publish_injector_state
         )
@@ -588,9 +588,11 @@ class DataManager:
         if self.active_preset is None or not self.active_group:
             raise DataManagementError("Cannot start injection: Preset is not set")
 
-        self._daemon.set_config_dir(self._config.get_dir())
+        self._daemon_proxy.set_config_dir(self._config.get_dir())
         assert self.active_preset.name is not None
-        if self._daemon.start_injecting(self.active_group.key, self.active_preset.name):
+        if self._daemon_proxy.start_injecting(
+            self.active_group.key, self.active_preset.name
+        ):
             self.do_when_injector_state(
                 {
                     InjectorState.RUNNING,
@@ -607,11 +609,13 @@ class DataManager:
         """The state of the injector."""
         if not self.active_group:
             raise DataManagementError("Cannot read state: Group is not set")
-        return self._daemon.get_state(self.active_group.key)
+
+        assert self.active_group.key is not None
+        return self._daemon_proxy.get_state(self.active_group.key)
 
     def refresh_service_config_path(self) -> None:
         """Tell the service to refresh its config path."""
-        self._daemon.set_config_dir(self._config.get_dir())
+        self._daemon_proxy.set_config_dir(self._config.get_dir())
 
     def do_when_injector_state(
         self, states: set[InjectorState], callback: Callable[[], None]
@@ -635,7 +639,7 @@ class DataManager:
         GLib.timeout_add(100, do)
 
     def set_suspended(self, state: bool) -> None:
-        self._daemon.set_suspended(state)
+        self._daemon_proxy.set_suspended(state)
 
     def is_suspended(self) -> bool:
-        return self._daemon.is_suspended()
+        return self._daemon_proxy.is_suspended()

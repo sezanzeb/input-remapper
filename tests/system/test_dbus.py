@@ -30,7 +30,8 @@ from tests.lib.test_setup import is_service_running
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
-from inputremapper.daemon import DAEMON, Daemon
+from inputremapper.daemon import Daemon
+from inputremapper.daemon_controller import DAEMON, DaemonController
 from tests.lib.test_setup import test_setup
 
 
@@ -53,7 +54,7 @@ class TestDBusDaemon(unittest.TestCase):
 
         # should not use pkexec, but rather connect to the previously
         # spawned process
-        self.interface = Daemon.connect()
+        self.interface = DaemonController.connect()
 
     def tearDown(self):
         self.interface.stop_all()
@@ -77,6 +78,7 @@ class TestDBusDaemon(unittest.TestCase):
 
         self.assertIn(DAEMON.interface_name, interfaces)
         self.assertFalse(isinstance(self.interface, Daemon))
+        self.assertFalse(isinstance(self.interface, DaemonController))
         self.assertEqual(self.interface.hello("foo"), "foo")
 
 

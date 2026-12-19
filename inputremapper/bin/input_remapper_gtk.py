@@ -40,7 +40,8 @@ Gtk.init()
 from inputremapper.configs.global_config import GlobalConfig
 from inputremapper.configs.keyboard_layout import keyboard_layout
 from inputremapper.configs.migrations import Migrations
-from inputremapper.daemon import Daemon, DaemonProxy
+from inputremapper.daemon import Daemon
+from inputremapper.daemon_controller import DaemonController, DaemonProxy
 from inputremapper.groups import _Groups
 from inputremapper.gui.controller import Controller
 from inputremapper.gui.data_manager import DataManager
@@ -100,7 +101,7 @@ class InputRemapperGtkBin:
 
         InputRemapperGtkBin.start_reader_service()
 
-        daemon = Daemon.connect()
+        daemon = DaemonController.connect()
 
         data_manager = DataManager(
             message_broker,

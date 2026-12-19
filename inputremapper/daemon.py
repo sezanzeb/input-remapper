@@ -25,20 +25,12 @@ https://github.com/dasbus-project/dasbus/tree/master/examples/03_helloworld
 import atexit
 import json
 import os
-import signal
 import sys
 import time
 from pathlib import PurePath
-from typing import Protocol
 
 import gi
-from dasbus.connection import SystemMessageBus
-from dasbus.error import DBusError
-from dasbus.identifier import DBusServiceIdentifier
-from dasbus.loop import EventLoop
-from dasbus.server.interface import dbus_signal
 from dasbus.signal import Signal
-from gi.repository import GLib
 
 from inputremapper.configs.global_config import GlobalConfig
 from inputremapper.configs.keyboard_layout import keyboard_layout
@@ -53,17 +45,6 @@ from inputremapper.logging.logger import logger
 from inputremapper.user import UserUtils
 
 gi.require_version("GLib", "2.0")
-
-
-SYSTEM_BUS = SystemMessageBus()
-
-DAEMON = DBusServiceIdentifier(
-    namespace=("inputremapper", "Control"),
-    message_bus=SYSTEM_BUS,
-)
-
-# timeout in milliseconds
-BUS_TIMEOUT = 10000
 
 
 class AutoloadHistory:
@@ -112,116 +93,10 @@ class AutoloadHistory:
         return self._autoload_history[group_key][0] < now - threshold
 
 
-class DaemonProxy(Protocol):  # pragma: no cover
-    """The interface provided over the dbus."""
-
-    def stop_injecting(self, group_key: str) -> None: ...
-
-    def get_state(self, group_key: str) -> InjectorState: ...
-
-    def start_injecting(self, group_key: str, preset: str) -> bool: ...
-
-    def get_active_preset(self, group_key: str) -> str: ...
-
-    def stop_all(self) -> None: ...
-
-    def set_suspended(self, suspended: bool) -> None: ...
-
-    def is_suspended(self) -> bool: ...
-
-    suspended_changed: Signal
-
-    groups_changed: Signal
-
-    state_changed: Signal
-
-    def set_config_dir(self, config_dir: str) -> None: ...
-
-    def get_groups(self) -> str: ...
-
-    def autoload(self) -> None: ...
-
-    def autoload_single(self, group_key: str) -> None: ...
-
-    def hello(self, out: str) -> str: ...
-
-    def quit(self) -> None: ...
-
-
 class Daemon:
-    """Starts injecting keycodes based on the configuration.
-
-    Can be talked to either over dbus or by instantiating it.
-
-    The Daemon may not have any knowledge about the logged in user, so it
-    can't read any config files. It has to be told what to do and will
-    continue to do so afterwards, but it can't decide to start injecting
-    on its own.
-    """
-
-    # https://dbus.freedesktop.org/doc/dbus-specification.html#type-system
-    __dbus_xml__ = f"""
-        <node>
-            <interface name='{DAEMON.interface_name}'>
-                <method name='stop_injecting'>
-                    <arg type='s' name='group_key' direction='in'/>
-                </method>
-                <method name='get_state'>
-                    <arg type='s' name='group_key' direction='in'/>
-                    <arg type='s' name='response' direction='out'/>
-                </method>
-                <method name='start_injecting'>
-                    <arg type='s' name='group_key' direction='in'/>
-                    <arg type='s' name='preset' direction='in'/>
-                    <arg type='b' name='response' direction='out'/>
-                </method>
-                <method name='stop_all'>
-                </method>
-                <method name='set_suspended'>
-                    <arg type='b' name='suspended' direction='in'/>
-                </method>
-                <method name='is_suspended'>
-                    <arg type='b' name='response' direction='out'/>
-                </method>
-                <signal name='suspended_changed'>
-                    <arg type='b' name='suspended'/>
-                </signal>
-                <signal name='groups_changed'>
-                    <arg type='s' name='groups'/>
-                </signal>
-                <signal name='state_changed'>
-                    <arg type='s' name='group_key'/>
-                </signal>
-                <method name='get_active_preset'>
-                    <arg type='s' name='group_key' direction='in'/>
-                    <arg type='s' name='response' direction='out'/>
-                </method>
-                <method name='set_config_dir'>
-                    <arg type='s' name='config_dir' direction='in'/>
-                </method>
-                <method name='get_groups'>
-                    <arg type='s' name='response' direction='out'/>
-                </method>
-                <method name='autoload'>
-                </method>
-                <method name='autoload_single'>
-                    <arg type='s' name='group_key' direction='in'/>
-                </method>
-                <method name='hello'>
-                    <arg type='s' name='out' direction='in'/>
-                    <arg type='s' name='response' direction='out'/>
-                </method>
-                <method name='quit'>
-                </method>
-            </interface>
-        </node>
-    """
-
-    suspended_changed = dbus_signal()
-
-    groups_changed = dbus_signal()
-
-    state_changed = dbus_signal()
+    suspended_changed: Signal
+    groups_changed: Signal
+    state_changed: Signal
 
     def __init__(
         self,
@@ -261,101 +136,15 @@ class Daemon:
         # initialize stuff that is needed alongside the daemon process
         macro_variables.start()
 
-    @classmethod
-    def connect(cls, fallback: bool = True) -> DaemonProxy | None:
-        """Get a proxy to start and stop injecting keystrokes.
-
-        Parameters
-        ----------
-        fallback
-            If true, starts the daemon via pkexec if it cannot connect.
-        """
-        try:
-            proxy = DAEMON.get_proxy()
-            # Calling proxy.Introspect to check if the proxy is running
-            # https://dbus.freedesktop.org/doc/dbus-tutorial.html#introspection
-            proxy.Introspect(timeout=BUS_TIMEOUT)
-            logger.info("Connected to the service")
-        except (DBusError, GLib.Error) as error:
-            # GLib.Error is raised by dasbus/Gio when the system bus is not
-            # available at all, for example when udev runs the autoload command
-            # during coldplug before dbus.socket exists.
-            message = "Service not running, or system bus not available? %s"
-            if not fallback:
-                logger.error(message, error)
-                return None
-
-            # The retries below only log at debug level, so make the reason for
-            # the fallback visible at the default log level.
-            logger.warning(message, error)
-            logger.info("Starting the service")
-            # Blocks until pkexec is done asking for the password.
-            # Runs via input-remapper-control so that auth_admin_keep works
-            # for all pkexec calls of the gui
-            debug = " -d" if logger.is_debug() else ""
-            cmd = f"pkexec input-remapper-control --command start-daemon {debug}"
-
-            # using pkexec will also cause the service to continue running in
-            # the background after the gui has been closed, which will keep
-            # the injections ongoing
-
-            logger.debug("Running `%s`", cmd)
-            os.system(cmd)
-            time.sleep(0.2)
-
-            # try a few times if the service was just started
-            for attempt in range(3):
-                try:
-                    proxy = DAEMON.get_proxy()
-                    proxy.Introspect(timeout=BUS_TIMEOUT)
-                    break
-                except (DBusError, GLib.Error) as error:
-                    logger.debug("Attempt %d to reach the service failed:", attempt + 1)
-                    logger.debug('"%s"', error)
-                time.sleep(0.2)
-            else:
-                logger.error("Failed to connect to the service")
-                sys.exit(8)
-
-        if UserUtils.user != "root":
-            config_path = PathUtils.get_config_path()
-            logger.debug('Telling service about "%s"', config_path)
-            proxy.set_config_dir(PathUtils.get_config_path(), timeout=2000)
-
-        return proxy
-
-    def publish(self, timeout: float = 2.0) -> None:
-        """Make the dbus interface available."""
-        SYSTEM_BUS.publish_object(DAEMON.object_path, self)
-
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                SYSTEM_BUS.register_service(DAEMON.service_name)
-                return
-            except ConnectionError as error:
-                if time.monotonic() >= deadline:
-                    SYSTEM_BUS.unpublish_object(DAEMON.object_path)
-                    logger.error("Is the service already running? (%s)", str(error))
-                    sys.exit(9)
-                time.sleep(0.05)
-
-    def _disconnect_bus(self) -> None:
-        try:
-            SYSTEM_BUS.disconnect()
-        except (DBusError, GLib.Error):
-            pass
-
-    def run(self) -> None:
-        """Start the daemons loop. Blocks until the daemon stops."""
-        loop = EventLoop()
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, loop.quit)
-        logger.debug("Running daemon")
-        try:
-            loop.run()
-        finally:
-            self._disconnect_bus()
+    def set_dbus_signals(
+        self,
+        suspended_changed: Signal,
+        groups_changed: Signal,
+        state_changed: Signal,
+    ) -> None:
+        self.suspended_changed = suspended_changed
+        self.groups_changed = groups_changed
+        self.state_changed = state_changed
 
     def refresh(self, group_key: str | None = None) -> None:
         """Refresh groups if the specified group is unknown.
@@ -461,6 +250,7 @@ class Daemon:
         """Globally suspend or resume all remappings."""
         if self.suspended == suspended:
             return
+
         self.suspended = suspended
         if self.suspended:
             logger.info("Suspending all active remappings")
@@ -697,6 +487,7 @@ class Daemon:
     def stop_all(self) -> None:
         """Stop all injections."""
         logger.info("Stopping all injections")
+
         for group_key in list(self.injectors.keys()):
             self.stop_injecting(group_key)
 

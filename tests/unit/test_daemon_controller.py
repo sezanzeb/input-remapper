@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+# input-remapper - GUI for device specific keyboard mappings
+# Copyright (C) 2026 sezanzeb <4t1pzast9@mozmail.com>
+#
+# This file is part of input-remapper.
+#
+# input-remapper is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# input-remapper is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
+
+import os
+import stat
+import unittest
+import shutil
+import glob
+import subprocess
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import patch, call
+from tests.lib.tmp import tmp
+
+from inputremapper.daemon_controller import (
+    DaemonController,
+    PERMISSION_DENIED,
+    SYSTEM_BUS,
+)
+
+from tests.lib.test_setup import test_setup
+
+
+@test_setup
+class TestDaemonControllerPermissions(unittest.TestCase):
+    def setUp(self) -> None:
+        self.daemon = unittest.mock.MagicMock()
+
+        def set_config_dir(config_dir):
+            # Important to really test what is happening when a second call is made.
+            # Like in test_allows_a_second_call_to_set_config_dir
+            self.daemon.config_dir = config_dir
+
+        self.daemon.set_config_dir.side_effect = set_config_dir
+
+        self.set_up_current_config()
+        self.set_up_new_config()
+
+        self.daemon.config_dir = self.current_config_dir
+        self.daemon_controller = DaemonController(self.daemon)
+        self.call_info = {"sender": ":1.42"}
+
+    def set_up_current_config(self):
+        # Create current config directory structure
+        self.current_config_dir = os.path.join(tmp, "current")
+        os.makedirs(
+            os.path.join(self.current_config_dir, "presets", "foo"),
+            exist_ok=True,
+        )
+
+    def set_up_new_config(self):
+        # Create a preset file in the new dir for permission checks
+        self.new_config_dir = os.path.join(tmp, "new")
+        os.makedirs(
+            os.path.join(self.new_config_dir, "presets", "foo"),
+            exist_ok=True,
+        )
+        self.new_preset_path = os.path.join(self.new_config_dir, "something.json")
+        with open(self.new_preset_path, "w") as f:
+            pass
+
+    @contextmanager
+    def mock_caller_uid(self, uid: int):
+        with patch.object(SYSTEM_BUS, "_proxy") as mock:
+            mock.GetConnectionUnixUser.return_value = uid
+            yield mock.GetConnectionUnixUser
+
+    @contextmanager
+    def mock_current_owner_logged_in(self, logged_in: bool):
+        with patch.object(subprocess, "run") as mock:
+            mock.return_value.returncode = 0 if logged_in else 1
+            yield
+
+    def mock_stat_owners(
+        self,
+        owners: dict[str, int],
+        modes: dict[str, int] | None = None,
+    ):
+        def stat(path: str):
+            return SimpleNamespace(
+                # owned by root by default
+                st_uid=owners.get(path, 0),
+                # -rw-rw-r-- by default
+                st_mode=(modes or {}).get(path, 0o664),
+            )
+
+        return patch("inputremapper.daemon.os.stat", side_effect=stat)
+
+    def test_set_config_dir_allows_caller_who_owns_both_configs(self) -> None:
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1001,
+                }
+            ),
+            self.mock_caller_uid(1001),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_called_once_with(self.new_config_dir)
+
+    def test_allows_a_second_call_to_set_config_dir(self) -> None:
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1001,
+                }
+            ),
+            self.mock_caller_uid(1001),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.assertEqual(self.daemon.set_config_dir.call_count, 2)
+        self.assertEqual(
+            self.daemon.set_config_dir.call_args_list[0],
+            call(self.new_config_dir),
+        )
+        self.assertEqual(
+            self.daemon.set_config_dir.call_args_list[1],
+            call(self.new_config_dir),
+        )
+
+    def test_set_config_dir_denies_caller_not_owning_current_config(self) -> None:
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1002,
+                }
+            ),
+            self.mock_caller_uid(1002),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_current_owner_logged_in(True),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_denies_caller_not_owning_new_config(self) -> None:
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1002,
+                }
+            ),
+            self.mock_caller_uid(1001),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_allows_caller_if_no_config_set(self) -> None:
+        self.daemon.config_dir = None
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1000,
+                }
+            ),
+            self.mock_caller_uid(1000),
+            self.mock_current_owner_logged_in(True),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_called_once()
+
+    def test_set_config_dir_denies_insecure_configs(self) -> None:
+        # They may not be writable by others
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1001,
+                },
+                {
+                    # only the parent directory
+                    self.new_config_dir: 0o664
+                    | stat.S_IWOTH,
+                },
+            ),
+            self.mock_caller_uid(1001),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_denies_insecure_configs_2(self) -> None:
+        # They may not be writable by others
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1001,
+                },
+                {
+                    # only a specific preset json
+                    self.new_preset_path: 0o664
+                    | stat.S_IWOTH,
+                },
+            ),
+            self.mock_caller_uid(1001),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_allows_root(self) -> None:
+        with (
+            # despite the current and new config being owned by different users
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1002,
+                }
+            ),
+            self.mock_caller_uid(0),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_called_once_with(self.new_config_dir)
+
+    def test_set_config_dir_allows_other_users_after_logout(self) -> None:
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1002,
+                }
+            ),
+            self.mock_caller_uid(1002),
+            self.mock_current_owner_logged_in(False),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_called_once()
+
+    def test_start_injecting_denies_non_owner(self) -> None:
+        with (
+            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_caller_uid(1002),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.start_injecting(
+                "group-key",
+                "preset-name",
+                call_info=self.call_info,
+            )
+
+        self.daemon.start_injecting.assert_not_called()
+
+    def test_autoload_single_denies_non_owner(self) -> None:
+        with (
+            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_caller_uid(1002),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.autoload_single(
+                "group-key",
+                call_info=self.call_info,
+            )
+
+        self.daemon.autoload_single.assert_not_called()
+
+    def test_autoload_denies_non_owner(self) -> None:
+        with (
+            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_caller_uid(1002),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.autoload(call_info=self.call_info)
+
+        self.daemon.autoload.assert_not_called()
+
+    def test_start_injecting_allows_owner_and_returns_daemon_result(self) -> None:
+        self.daemon.start_injecting.return_value = True
+
+        with (
+            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_caller_uid(1001),
+        ):
+            result = self.daemon_controller.start_injecting(
+                "group-key",
+                "preset-name",
+                call_info=self.call_info,
+            )
+
+        self.assertTrue(result)
+        self.daemon.start_injecting.assert_called_once_with(
+            "group-key",
+            "preset-name",
+        )
+
+    def test_stopping_always_works(self) -> None:
+        with (
+            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_caller_uid(1002),
+        ):
+            self.daemon_controller.stop_all()
+            self.daemon_controller.stop_injecting("group-key")
+            self.daemon_controller.quit()
+
+        self.daemon.start_injecting.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,9 @@
 [Desktop Entry]
 Type=Application
+# Stop all is important, to make sure other users injections are not messing up a
+# persons session. There will be, however, a permission error when attempting to
+# autoload if another user has pointed input-remapper at their own config. Use
+# `sudo input-remapper-control ...` in that case.
 Exec=bash -c "input-remapper-control --command stop-all && input-remapper-control --command autoload"
 Name=input-remapper-autoload
 Icon=input-remapper
