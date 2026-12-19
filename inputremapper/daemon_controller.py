@@ -22,9 +22,7 @@
 https://github.com/dasbus-project/dasbus/tree/master/examples/03_helloworld
 """
 
-import grp
 import os
-import pwd
 import signal
 import stat
 import subprocess
