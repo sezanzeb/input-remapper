@@ -27,11 +27,17 @@ from evdev.ecodes import (
     ABS_VOLUME,
     ABS_X,
     BTN_A,
+    BTN_LEFT,
     EV_ABS,
     EV_KEY,
     EV_REL,
     KEY_A,
+    KEY_LEFTCTRL,
+    KEY_P,
     REL_HWHEEL,
+    REL_WHEEL,
+    REL_X,
+    REL_Y,
 )
 
 from inputremapper.configs.input_config import InputCombination, InputConfig
@@ -58,7 +64,7 @@ from inputremapper.injection.mapping_handlers.mapping_parser import MappingParse
 from inputremapper.injection.numlock import is_numlock_on
 from inputremapper.input_event import InputEvent
 from tests.lib.constants import EVENT_READ_TIMEOUT
-from tests.lib.fixtures import fixtures, keyboard_keys
+from tests.lib.fixtures import Fixture, fixtures, keyboard_keys
 from tests.lib.mapping_from_combination import mapping_from_combination
 from tests.lib.patches import uinputs
 from tests.lib.pipes import (
@@ -580,6 +586,205 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
         key = InputCombination(tuples_to_combination((1, 2, 1), (1, 5, 1)))
         capabilities = {1: [9, 2, 5]}
         self.assertTrue(is_in_capabilities(key, capabilities))
+
+    def _add_nkro_keyboard_fixtures(self, primary_keys=None):
+        info = evdev.device.DeviceInfo(3, 0x1234, 0x5678, 1)
+        primary = Fixture(
+            capabilities={EV_KEY: list(primary_keys or keyboard_keys)},
+            phys="usb-0000:03:00.0-9/input0",
+            info=info,
+            name="NKRO Keyboard",
+            path="/dev/input/event110",
+        )
+        overflow = Fixture(
+            capabilities={
+                EV_KEY: list(keyboard_keys) + [BTN_LEFT],
+                EV_REL: [REL_X, REL_Y, REL_WHEEL],
+            },
+            phys="usb-0000:03:00.0-9/input1",
+            info=info,
+            name="NKRO Keyboard",
+            path="/dev/input/event111",
+        )
+        fixtures.add_fixture(primary)
+        fixtures.add_fixture(overflow)
+        groups.refresh()
+        return primary, overflow
+
+    def test_grab_nkro_sibling_interfaces(self):
+        primary, overflow = self._add_nkro_keyboard_fixtures()
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [
+                        InputConfig(
+                            type=EV_KEY,
+                            code=KEY_A,
+                            origin_hash=primary.get_device_hash(),
+                        )
+                    ]
+                ),
+                "keyboard",
+                "b",
+            )
+        )
+        self.initialize_injector(groups.find(key="NKRO Keyboard"), preset)
+        devices = self.injector._grab_devices()
+        self.assertIn(primary.get_device_hash(), devices)
+        self.assertIn(overflow.get_device_hash(), devices)
+        self.assertEqual(len(devices), 2)
+
+    def test_grab_skips_sibling_mouse_buttons(self):
+        primary, overflow = self._add_nkro_keyboard_fixtures(
+            primary_keys=list(keyboard_keys) + [BTN_LEFT]
+        )
+
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [
+                        InputConfig(
+                            type=EV_KEY,
+                            code=BTN_LEFT,
+                            origin_hash=overflow.get_device_hash(),
+                        )
+                    ]
+                ),
+                "keyboard",
+                "b",
+            )
+        )
+        self.initialize_injector(groups.find(key="NKRO Keyboard"), preset)
+        devices = self.injector._grab_devices()
+        self.assertIn(overflow.get_device_hash(), devices)
+        self.assertNotIn(primary.get_device_hash(), devices)
+        self.assertEqual(len(devices), 1)
+
+    def test_nkro_overflow_event_remapping(self):
+        primary, overflow = self._add_nkro_keyboard_fixtures()
+        keyboard_layout.clear()
+        code_j = 105
+        keyboard_layout._set("j", code_j)
+
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [
+                        InputConfig(
+                            type=EV_KEY,
+                            code=KEY_A,
+                            origin_hash=primary.get_device_hash(),
+                        )
+                    ]
+                ),
+                "keyboard",
+                "j",
+            )
+        )
+
+        self.injector = Injector(
+            groups.find(key="NKRO Keyboard"),
+            preset,
+            self.mapping_parser,
+        )
+        self.injector.start()
+        uinput_write_history_pipe[0].poll(timeout=1)
+        self.assertEqual(self.injector.get_state(), InjectorState.RUNNING)
+        time.sleep(EVENT_READ_TIMEOUT * 10)
+
+        # Simulate overflow key press/release on the secondary interface (event111)
+        # and an unmapped key (code 10) on the secondary interface.
+        push_events(
+            overflow,
+            [
+                InputEvent.key(KEY_A, 1),
+                InputEvent.key(KEY_A, 0),
+                InputEvent.key(10, 1),
+                InputEvent.key(10, 0),
+            ],
+        )
+
+        wait_for_uinput_write()
+        time.sleep(EVENT_READ_TIMEOUT)
+
+        history = read_write_history_pipe()
+        self.assertIn((EV_KEY, code_j, 1), history)
+        self.assertIn((EV_KEY, code_j, 0), history)
+        # Raw KEY_A must not leak through; unmapped key 10 must be forwarded
+        self.assertNotIn((EV_KEY, KEY_A, 1), history)
+        self.assertIn((EV_KEY, 10, 1), history)
+        self.assertIn((EV_KEY, 10, 0), history)
+
+        self.injector.stop_injecting()
+        time.sleep(0.2)
+
+    def test_nkro_inter_interface_combination(self):
+        primary, overflow = self._add_nkro_keyboard_fixtures()
+        keyboard_layout.clear()
+        code_j = 105
+        keyboard_layout._set("j", code_j)
+
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [
+                        InputConfig(
+                            type=EV_KEY,
+                            code=KEY_LEFTCTRL,
+                            origin_hash=primary.get_device_hash(),
+                        ),
+                        InputConfig(
+                            type=EV_KEY,
+                            code=KEY_P,
+                            origin_hash=primary.get_device_hash(),
+                        ),
+                    ]
+                ),
+                "keyboard",
+                "j",
+            )
+        )
+
+        self.injector = Injector(
+            groups.find(key="NKRO Keyboard"),
+            preset,
+            self.mapping_parser,
+        )
+        self.injector.start()
+        uinput_write_history_pipe[0].poll(timeout=1)
+        self.assertEqual(self.injector.get_state(), InjectorState.RUNNING)
+        time.sleep(EVENT_READ_TIMEOUT * 10)
+
+        # Ctrl on primary interface, P on overflow interface
+        push_events(primary, [InputEvent.key(KEY_LEFTCTRL, 1)])
+        time.sleep(EVENT_READ_TIMEOUT)
+        push_events(
+            overflow,
+            [
+                InputEvent.key(KEY_P, 1),
+                InputEvent.key(KEY_P, 0),
+            ],
+        )
+        time.sleep(EVENT_READ_TIMEOUT)
+        push_events(primary, [InputEvent.key(KEY_LEFTCTRL, 0)])
+
+        wait_for_uinput_write()
+        time.sleep(EVENT_READ_TIMEOUT * 5)
+
+        history = read_write_history_pipe()
+        # Ctrl was forwarded down then released synthetically, j was injected
+        self.assertIn((EV_KEY, KEY_LEFTCTRL, 1), history)
+        self.assertIn((EV_KEY, KEY_LEFTCTRL, 0), history)
+        self.assertIn((EV_KEY, code_j, 1), history)
+        self.assertIn((EV_KEY, code_j, 0), history)
+        self.assertNotIn((EV_KEY, KEY_P, 1), history)
+
+        self.injector.stop_injecting()
+        time.sleep(0.2)
 
 
 @test_setup
