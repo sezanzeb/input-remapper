@@ -204,7 +204,7 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
 
         grabbed = self.injector._grab_devices()
         self.assertEqual(len(grabbed), 1)
-        self.assertEqual(grabbed[device_hash].path, "/dev/input/event30")
+        self.assertEqual(grabbed[device_hash][0].path, "/dev/input/event30")
 
     def test_forward_gamepad_events(self):
         device_hash = fixtures.gamepad.get_device_hash()
@@ -227,8 +227,8 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
         path = "/dev/input/event30"
         devices = self.injector._grab_devices()
         self.assertEqual(len(devices), 1)
-        self.assertEqual(devices[device_hash].path, path)
-        gamepad = classify(devices[device_hash]) == DeviceType.GAMEPAD
+        self.assertEqual(devices[device_hash][0].path, path)
+        gamepad = classify(devices[device_hash][0]) == DeviceType.GAMEPAD
         self.assertTrue(gamepad)
 
     def test_skip_unused_device(self):
