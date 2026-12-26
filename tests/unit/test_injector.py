@@ -17,6 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
 
+import dataclasses
 import time
 import unittest
 from unittest import mock
@@ -204,7 +205,43 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
 
         grabbed = self.injector._grab_devices()
         self.assertEqual(len(grabbed), 1)
-        self.assertEqual(grabbed[device_hash].path, "/dev/input/event30")
+        self.assertEqual(grabbed[device_hash][0].path, "/dev/input/event30")
+
+    def add_twin_of_foo_device_2_keyboard(self):
+        """Add a devnode to "Foo Device 2" with the same hash as its keyboard."""
+        keyboard = fixtures.foo_device_2_keyboard
+        twin = dataclasses.replace(keyboard, path="/dev/input/event16")
+        fixtures.add_fixture(twin)
+        # tearDown resets the fixtures, afterwards the groups are outdated
+        self.addCleanup(groups.refresh)
+        # discovering the twin also creates the pipe it receives events from, which
+        # has to happen before the injector process is forked
+        groups.refresh()
+        self.assertEqual(twin.get_device_hash(), keyboard.get_device_hash())
+        return keyboard, twin
+
+    def test_grab_devices_with_same_hash(self):
+        keyboard, twin = self.add_twin_of_foo_device_2_keyboard()
+        device_hash = keyboard.get_device_hash()
+
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [InputConfig(type=EV_KEY, code=KEY_A, origin_hash=device_hash)]
+                ),
+                "keyboard",
+                "a",
+            ),
+        )
+        self.initialize_injector(groups.find(key="Foo Device 2"), preset)
+
+        grabbed = self.injector._grab_devices()
+        self.assertEqual(len(grabbed), 1)
+        self.assertCountEqual(
+            [device.path for device in grabbed[device_hash]],
+            [keyboard.path, twin.path],
+        )
 
     def test_forward_gamepad_events(self):
         device_hash = fixtures.gamepad.get_device_hash()
@@ -227,8 +264,8 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
         path = "/dev/input/event30"
         devices = self.injector._grab_devices()
         self.assertEqual(len(devices), 1)
-        self.assertEqual(devices[device_hash].path, path)
-        gamepad = classify(devices[device_hash]) == DeviceType.GAMEPAD
+        self.assertEqual(devices[device_hash][0].path, path)
+        gamepad = classify(devices[device_hash][0]) == DeviceType.GAMEPAD
         self.assertTrue(gamepad)
 
     def test_skip_unused_device(self):
@@ -564,6 +601,55 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
         numlock_after = is_numlock_on()
         self.assertEqual(numlock_before, numlock_after)
         self.assertEqual(self.injector.get_state(), InjectorState.RUNNING)
+
+    def test_inject_from_devices_with_same_hash(self):
+        keyboard, twin = self.add_twin_of_foo_device_2_keyboard()
+        input_code = 8
+
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [
+                        InputConfig(
+                            type=EV_KEY,
+                            code=input_code,
+                            origin_hash=keyboard.get_device_hash(),
+                        )
+                    ]
+                ),
+                "keyboard",
+                "a",
+            ),
+        )
+
+        self.injector = Injector(
+            groups.find(key="Foo Device 2"),
+            preset,
+            self.mapping_parser,
+        )
+        self.injector.start()
+        uinput_write_history_pipe[0].poll(timeout=1)
+        self.assertEqual(self.injector.get_state(), InjectorState.RUNNING)
+        time.sleep(EVENT_READ_TIMEOUT * 10)
+
+        # the mapped key is pressed on each of the two devices
+        for fixture in (keyboard, twin):
+            push_events(
+                fixture,
+                [InputEvent.key(input_code, 1), InputEvent.key(input_code, 0)],
+            )
+            time.sleep(0.1)
+
+        self.assertEqual(
+            read_write_history_pipe(),
+            [
+                (EV_KEY, KEY_A, 1),
+                (EV_KEY, KEY_A, 0),
+                (EV_KEY, KEY_A, 1),
+                (EV_KEY, KEY_A, 0),
+            ],
+        )
 
     def test_is_in_capabilities(self):
         key = InputCombination(tuples_to_combination((1, 2, 1)))

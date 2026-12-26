@@ -220,20 +220,21 @@ class Injector(multiprocessing.Process):
 
     """Process internal stuff."""
 
-    def _find_input_device(self, input_config: InputConfig) -> evdev.InputDevice | None:
-        """find the InputDevice specified by the InputConfig
+    def _find_input_devices(self, input_config: InputConfig) -> list[evdev.InputDevice]:
+        """Find all InputDevices specified by the InputConfig.
 
-        ensures the devices supports the type and code specified by the InputConfig"""
-        devices_by_hash = {get_device_hash(device): device for device in self._devices}
+        Devnodes of one hardware device can share their name and capabilities, and
+        therefore their hash. The events can arrive on any of them.
 
-        # mypy thinks None is the wrong type for dict.get()
-        device = devices_by_hash.get(input_config.origin_hash)  # type: ignore
-        if device and input_config.code in device.capabilities(absinfo=False).get(
-            input_config.type, []
-        ):
-            return device
-
-        return None
+        Ensures the devices support the type and code specified by the InputConfig.
+        """
+        return [
+            device
+            for device in self._devices
+            if get_device_hash(device) == input_config.origin_hash
+            and input_config.code
+            in device.capabilities(absinfo=False).get(input_config.type, [])
+        ]
 
     def _find_input_device_fallback(
         self, input_config: InputConfig
@@ -265,7 +266,7 @@ class Injector(multiprocessing.Process):
         logger.error(f"Could not find input for {input_config}")
         return None
 
-    def _grab_devices(self) -> dict[DeviceHash, evdev.InputDevice]:
+    def _grab_devices(self) -> dict[DeviceHash, list[evdev.InputDevice]]:
         """Grab all InputDevices that match a mappings' origin_hash."""
         # use a dict because the InputDevice is not directly hashable
         needed_devices = {}
@@ -278,16 +279,15 @@ class Injector(multiprocessing.Process):
 
         # find all unique input_device's
         for input_config in input_configs:
-            if not (device := self._find_input_device(input_config)):
-                # there is no point in trying the fallback because
-                # self._update_preset already did that.
-                continue
-            needed_devices[device.path] = device
+            # if nothing is found there is no point in trying the fallback,
+            # because self._update_preset already did that.
+            for device in self._find_input_devices(input_config):
+                needed_devices[device.path] = device
 
-        grabbed_devices = {}
+        grabbed_devices: dict[DeviceHash, list[evdev.InputDevice]] = {}
         for device in needed_devices.values():
             if device := self._grab_device(device):
-                grabbed_devices[get_device_hash(device)] = device
+                grabbed_devices.setdefault(get_device_hash(device), []).append(device)
 
         return grabbed_devices
 
@@ -300,7 +300,7 @@ class Injector(multiprocessing.Process):
                 mappings_by_input[input_config].append(mapping)
 
         for input_config in mappings_by_input:
-            if self._find_input_device(input_config):
+            if self._find_input_devices(input_config):
                 continue
 
             if not (device := self._find_input_device_fallback(input_config)):
@@ -452,14 +452,16 @@ class Injector(multiprocessing.Process):
         # released anymore before the grab they appear to be held down forever
         sources = self._grab_devices()
         forward_devices = {}
-        for device_hash, device in sources.items():
-            forward_devices[device_hash] = self._create_forwarding_device(device)
+        for device_hash, devices in sources.items():
+            # devices with the same hash have the same name and capabilities,
+            # so they can share one forwarding device
+            forward_devices[device_hash] = self._create_forwarding_device(devices[0])
 
         # create this within the process after the event loop creation,
         # so that the macros use the correct loop
         self.context = Context(
             self.preset,
-            sources,
+            {device_hash: devices[0] for device_hash, devices in sources.items()},
             forward_devices,
             self.mapping_parser,
         )
@@ -474,15 +476,16 @@ class Injector(multiprocessing.Process):
         numlock_state = is_numlock_on()
         coroutines = []
 
-        for device_hash in sources:
-            # actually doing things
-            event_reader = EventReader(
-                self.context,
-                sources[device_hash],
-                self._stop_event,
-            )
-            coroutines.append(event_reader.run())
-            self._event_readers.append(event_reader)
+        for devices in sources.values():
+            for device in devices:
+                # actually doing things
+                event_reader = EventReader(
+                    self.context,
+                    device,
+                    self._stop_event,
+                )
+                coroutines.append(event_reader.run())
+                self._event_readers.append(event_reader)
 
         coroutines.append(self._msg_listener())
 
@@ -508,11 +511,14 @@ class Injector(multiprocessing.Process):
             # reached otherwise.
             logger.debug("Injector coroutines ended")
 
-        for source in sources.values():
-            # ungrab at the end to make the next injection process not fail
-            # its grabs
-            try:
-                source.ungrab()
-            except OSError as error:
-                # it might have disappeared
-                logger.debug("OSError for ungrab on %s: %s", source.path, str(error))
+        for devices in sources.values():
+            for source in devices:
+                # ungrab at the end to make the next injection process not fail
+                # its grabs
+                try:
+                    source.ungrab()
+                except OSError as error:
+                    # it might have disappeared
+                    logger.debug(
+                        "OSError for ungrab on %s: %s", source.path, str(error)
+                    )
