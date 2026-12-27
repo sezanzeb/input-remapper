@@ -140,8 +140,7 @@ def _is_keyboard(capabilities: dict[int, list[int]]) -> bool:
 
 
 LETTER_KEYS = {
-    getattr(evdev.ecodes, f"KEY_{letter}")
-    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    getattr(evdev.ecodes, f"KEY_{letter}") for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 }
 
 
