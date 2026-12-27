@@ -139,6 +139,24 @@ def _is_keyboard(capabilities: dict[int, list[int]]) -> bool:
     return KEY_A in capabilities.get(EV_KEY, [])
 
 
+LETTER_KEYS = {
+    getattr(evdev.ecodes, f"KEY_{letter}")
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+}
+
+
+def _is_full_keyboard(capabilities: dict[int, list[int]]) -> bool:
+    """Check if the capabilities represent those of a full keyboard.
+
+    Unlike _is_keyboard, this is strict enough to be checked before
+    _is_mouse: some keyboards also expose a full mouse interface
+    (e.g. a volume wheel reporting REL_X/REL_Y and BTN_LEFT) and
+    would otherwise be classified as mice.
+    """
+    keys = set(capabilities.get(EV_KEY, []))
+    return len(LETTER_KEYS.intersection(keys)) >= 20
+
+
 def _is_camera(capabilities: dict[int, list[int]]):
     """Check if the capabilities represent those of a camera."""
     key_capa = capabilities.get(EV_KEY)
@@ -163,6 +181,11 @@ def classify(device: evdev.InputDevice) -> DeviceType:
 
     if _is_gamepad(capabilities):
         return DeviceType.GAMEPAD
+
+    if _is_full_keyboard(capabilities):
+        # before _is_mouse, because some keyboards also expose a
+        # full mouse interface and would show up as mice otherwise
+        return DeviceType.KEYBOARD
 
     if _is_mouse(capabilities):
         return DeviceType.MOUSE

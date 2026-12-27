@@ -354,6 +354,45 @@ class TestGroups(unittest.TestCase):
             classify(FakeDevice({EV_KEY: [evdev.ecodes.KEY_A]})), DeviceType.KEYBOARD
         )
 
+        # a full keyboard that also exposes a mouse interface (e.g. a
+        # volume wheel) is still a keyboard, not a mouse
+        letter_keys = [
+            getattr(evdev.ecodes, f"KEY_{letter}")
+            for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        ]
+        self.assertEqual(
+            classify(
+                FakeDevice(
+                    {
+                        EV_REL: [
+                            evdev.ecodes.REL_X,
+                            evdev.ecodes.REL_Y,
+                            evdev.ecodes.REL_WHEEL,
+                        ],
+                        EV_KEY: letter_keys + [evdev.ecodes.BTN_LEFT],
+                    }
+                )
+            ),
+            DeviceType.KEYBOARD,
+        )
+
+        # but a mouse with a few keys is still a mouse
+        self.assertEqual(
+            classify(
+                FakeDevice(
+                    {
+                        EV_REL: [
+                            evdev.ecodes.REL_X,
+                            evdev.ecodes.REL_Y,
+                            evdev.ecodes.REL_WHEEL,
+                        ],
+                        EV_KEY: [evdev.ecodes.BTN_LEFT, evdev.ecodes.KEY_A],
+                    }
+                )
+            ),
+            DeviceType.MOUSE,
+        )
+
         """Touchpads"""
 
         self.assertEqual(
