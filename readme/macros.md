@@ -47,7 +47,7 @@ Bear in mind that anti-cheat software might detect macros in games.
 
 > Waits in milliseconds before continuing the macro. If the max_time argument is
 > provided, it will randomize the time between time and max_time.
-> 
+>
 > ```ts
 > wait(time: int, max_time: int | None)
 > ```
@@ -123,16 +123,16 @@ Bear in mind that anti-cheat software might detect macros in games.
 > Examples:
 >
 > ```ts
-> modify(Control_L, key(a).key(x))
+> modify(KEY_LEFTCTRL, key(a).key(x))
 > ```
 
 ### mod_tap
 
 > If an input is held down long enough, then it turns into a modifier for all keys
 > that came and come afterwards.
-> 
+>
 > You can use this to create home row mods for example.
-> 
+>
 > Behaves similar to the Mod-Tap feature of QMK.
 >
 > ```ts
@@ -146,8 +146,8 @@ Bear in mind that anti-cheat software might detect macros in games.
 > Examples:
 >
 > ```ts
-> mod_tap(a, Shift_L)
-> mod_tap(s, Control_L, 300)
+> mod_tap(a, KEY_LEFTSHIFT)
+> mod_tap(s, KEY_LEFTCTRL, 300)
 > ```
 
 ### hold_keys
@@ -156,7 +156,7 @@ Bear in mind that anti-cheat software might detect macros in games.
 > actual key on your keyboard is released.
 >
 > An arbitrary number of symbols can be provided.
-> 
+>
 > When provided with a single key, it will behave just like a regular keyboard key.
 >
 > ```ts
@@ -168,7 +168,7 @@ Bear in mind that anti-cheat software might detect macros in games.
 > ```ts
 > hold_keys(KEY_B)
 > hold_keys(KEY_LEFTCTRL, KEY_A)
-> hold_keys(Control_L, Alt_L, Delete)
+> hold_keys(KEY_LEFTCTRL, KEY_LEFTALT, Delete)
 > set(foo, KEY_A).hold_keys($foo)
 > ```
 
@@ -189,7 +189,7 @@ Bear in mind that anti-cheat software might detect macros in games.
 ### mouse
 
 > Moves the mouse cursor
-> 
+>
 > If the fractional `acceleration` value is provided then the cursor will accelerate
 > from zero to a maximum speed of `speed`.
 >
@@ -212,7 +212,7 @@ Bear in mind that anti-cheat software might detect macros in games.
 ### mouse_xy
 
 > Moves the mouse cursor in both x and y direction.
-> 
+>
 > If the fractional `acceleration` value is provided then the cursor will accelerate
 > from zero to the maximum specified x and y speeds.
 >
@@ -395,7 +395,7 @@ Bear in mind that anti-cheat software might detect macros in games.
 > If the key that is mapped to the macro is pressed and released, run the `then` macro.
 >
 > If another key is pressed while the triggering key is held down, run the `else` macro.
-> 
+>
 > If a timeout number is provided, the macro will run `else` if no event arrives for
 > more than the configured number in milliseconds.
 >
