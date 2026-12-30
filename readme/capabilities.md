@@ -50,6 +50,180 @@ evdev.InputDevice('/dev/input/event12').capabilities(verbose=True)
 }
 ```
 
+#### Sony Dualsense
+
+```
+Select the device event number [0-17]: 9
+Input driver version is 1.0.1
+Input device ID: bus 0x3 vendor 0x54c product 0xce6 version 0x8111
+Input device name: "Sony Interactive Entertainment DualSense Wireless Controller"
+Supported events:
+  Event type 0 (EV_SYN)
+  Event type 1 (EV_KEY)
+    Event code 304 (BTN_SOUTH)
+    Event code 305 (BTN_EAST)
+    Event code 307 (BTN_NORTH)
+    Event code 308 (BTN_WEST)
+    Event code 310 (BTN_TL)
+    Event code 311 (BTN_TR)
+    Event code 312 (BTN_TL2)
+    Event code 313 (BTN_TR2)
+    Event code 314 (BTN_SELECT)
+    Event code 315 (BTN_START)
+    Event code 316 (BTN_MODE)
+    Event code 317 (BTN_THUMBL)
+    Event code 318 (BTN_THUMBR)
+  Event type 3 (EV_ABS)
+    Event code 0 (ABS_X)
+      Value    129
+      Min        0
+      Max      255
+    Event code 1 (ABS_Y)
+      Value    129
+      Min        0
+      Max      255
+    Event code 2 (ABS_Z)
+      Value      0
+      Min        0
+      Max      255
+    Event code 3 (ABS_RX)
+      Value    129
+      Min        0
+      Max      255
+    Event code 4 (ABS_RY)
+      Value    125
+      Min        0
+      Max      255
+    Event code 5 (ABS_RZ)
+      Value      0
+      Min        0
+      Max      255
+    Event code 16 (ABS_HAT0X)
+      Value      0
+      Min       -1
+      Max        1
+    Event code 17 (ABS_HAT0Y)
+      Value      0
+      Min       -1
+      Max        1
+  Event type 21 (EV_FF)
+    Event code 80 (FF_RUMBLE)
+    Event code 81 (FF_PERIODIC)
+    Event code 88 (FF_SQUARE)
+    Event code 89 (FF_TRIANGLE)
+    Event code 90 (FF_SINE)
+    Event code 96 (FF_GAIN)
+```
+
+Motion Sensor:
+
+```
+Select the device event number [0-17]: 10
+Input driver version is 1.0.1
+Input device ID: bus 0x3 vendor 0x54c product 0xce6 version 0x8111
+Input device name: "Sony Interactive Entertainment DualSense Wireless Controller Motion Sensors"
+Supported events:
+  Event type 0 (EV_SYN)
+  Event type 3 (EV_ABS)
+    Event code 0 (ABS_X)
+      Value   -303
+      Min   -32768
+      Max    32768
+      Fuzz      16
+      Resolution    8192
+    Event code 1 (ABS_Y)
+      Value   7610
+      Min   -32768
+      Max    32768
+      Fuzz      16
+      Resolution    8192
+    Event code 2 (ABS_Z)
+      Value  -2883
+      Min   -32768
+      Max    32768
+      Fuzz      16
+      Resolution    8192
+    Event code 3 (ABS_RX)
+      Value      0
+      Min   -2097152
+      Max   2097152
+      Fuzz      16
+      Resolution    1024
+    Event code 4 (ABS_RY)
+      Value    435
+      Min   -2097152
+      Max   2097152
+      Fuzz      16
+      Resolution    1024
+    Event code 5 (ABS_RZ)
+      Value      0
+      Min   -2097152
+      Max   2097152
+      Fuzz      16
+      Resolution    1024
+  Event type 4 (EV_MSC)
+    Event code 5 (MSC_TIMESTAMP)
+Properties:
+  Property type 6 (INPUT_PROP_ACCELEROMETER)
+```
+
+Touchpad Mouse Input:
+
+```
+Input driver version is 1.0.1
+Input device ID: bus 0x3 vendor 0x54c product 0xce6 version 0x8111
+Input device name: "Sony Interactive Entertainment DualSense Wireless Controller Touchpad"
+Supported events:
+  Event type 0 (EV_SYN)
+  Event type 1 (EV_KEY)
+    Event code 272 (BTN_LEFT)
+    Event code 325 (BTN_TOOL_FINGER)
+    Event code 330 (BTN_TOUCH)
+    Event code 333 (BTN_TOOL_DOUBLETAP)
+  Event type 3 (EV_ABS)
+    Event code 0 (ABS_X)
+      Value    749
+      Min        0
+      Max     1919
+    Event code 1 (ABS_Y)
+      Value    506
+      Min        0
+      Max     1079
+    Event code 47 (ABS_MT_SLOT)
+      Value      0
+      Min        0
+      Max        1
+    Event code 53 (ABS_MT_POSITION_X)
+      Value      0
+      Min        0
+      Max     1919
+    Event code 54 (ABS_MT_POSITION_Y)
+      Value      0
+      Min        0
+      Max     1079
+    Event code 57 (ABS_MT_TRACKING_ID)
+      Value      0
+      Min        0
+      Max    65535
+Properties:
+  Property type 0 (INPUT_PROP_POINTER)
+  Property type 2 (INPUT_PROP_BUTTONPAD)
+```
+
+Headphone Jack:
+
+```
+Input driver version is 1.0.1
+Input device ID: bus 0x3 vendor 0x54c product 0xce6 version 0x8111
+Input device name: "Sony Interactive Entertainment DualSense Wireless Controller Headset Jack"
+Supported events:
+  Event type 0 (EV_SYN)
+  Event type 5 (EV_SW)
+    Event code 2 (SW_HEADPHONE_INSERT) state 0
+    Event code 4 (SW_MICROPHONE_INSERT) state 0
+Properties:
+```
+
 ## Graphics tablets
 
 #### Wacom Intuos 5 M

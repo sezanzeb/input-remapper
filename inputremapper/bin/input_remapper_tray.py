@@ -39,7 +39,7 @@ from inputremapper.bin.process_utils import ProcessUtils
 from inputremapper.configs.data import get_data_path
 from inputremapper.configs.global_config import GlobalConfig
 from inputremapper.configs.paths import PathUtils
-from inputremapper.daemon import Daemon, DaemonProxy
+from inputremapper.daemon_controller import DaemonController, DaemonProxy
 from inputremapper.groups import groups
 from inputremapper.gui.gettext import _
 from inputremapper.injection.injector import InjectorState
@@ -55,7 +55,7 @@ class InputRemapperTrayBin:
     ) -> None:
         self.global_config = global_config
         self.check_autostart = check_autostart
-        self.daemon: DaemonProxy | None = None
+        self.daemon_controller: DaemonProxy | None = None
         self.indicator: AppIndicator.Indicator | None = None
         self.toggle_item: Gtk.MenuItem | None = None
 
@@ -115,8 +115,8 @@ class InputRemapperTrayBin:
             logger.info("System tray is disabled in config. Exiting.")
             sys.exit(0)
 
-        self.daemon = Daemon.connect(fallback=False)
-        if self.daemon is None:
+        self.daemon_controller = DaemonController.connect(fallback=False)
+        if self.daemon_controller is None:
             logger.error("Failed to connect to daemon")
             sys.exit(2)
 
@@ -132,11 +132,12 @@ class InputRemapperTrayBin:
 
     def _subscribe_daemon_signals(self) -> None:
         """Subscribe to daemon signals to keep the menu in sync without polling."""
-        if self.daemon is None:
+        if self.daemon_controller is None:
             return
-        self.daemon.suspended_changed.connect(self._on_suspended_changed)
-        self.daemon.groups_changed.connect(self._on_groups_changed)
-        self.daemon.state_changed.connect(self._on_state_changed)
+
+        self.daemon_controller.suspended_changed.connect(self._on_suspended_changed)
+        self.daemon_controller.groups_changed.connect(self._on_groups_changed)
+        self.daemon_controller.state_changed.connect(self._on_state_changed)
 
     def _setup_monitors(self) -> None:
         """Watch config.json and the presets folder for changes."""
@@ -219,7 +220,7 @@ class InputRemapperTrayBin:
         self.rebuild_menu()
 
     def rebuild_menu(self) -> None:
-        if self.daemon is None:
+        if self.daemon_controller is None:
             return
         menu = Gtk.Menu()
 
@@ -246,8 +247,8 @@ class InputRemapperTrayBin:
 
                 # Get state and active preset of this device
                 try:
-                    state = self.daemon.get_state(group_key)
-                    active_preset = self.daemon.get_active_preset(group_key)
+                    state = self.daemon_controller.get_state(group_key)
+                    active_preset = self.daemon_controller.get_active_preset(group_key)
                 except Exception as e:
                     logger.error("Failed to query daemon for device state: %s", e)
                     state = InjectorState.UNKNOWN
@@ -299,7 +300,7 @@ class InputRemapperTrayBin:
 
         # Update toggle item label (suspend/resume)
         try:
-            is_suspended = self.daemon.is_suspended()
+            is_suspended = self.daemon_controller.is_suspended()
         except Exception as e:
             logger.error("Failed to query suspended state: %s", e)
             is_suspended = True
@@ -369,10 +370,10 @@ class InputRemapperTrayBin:
 
     def _load_groups(self) -> None:
         """Fetch the device groups from the daemon and load them locally."""
-        if self.daemon is None:
+        if self.daemon_controller is None:
             return
         try:
-            groups.loads(self.daemon.get_groups())
+            groups.loads(self.daemon_controller.get_groups())
         except DBusError as e:
             logger.error("Failed to fetch device groups: %s", e)
 
@@ -394,11 +395,11 @@ class InputRemapperTrayBin:
         Gtk.main_quit()
 
     def _on_toggle_inject(self, _widget) -> None:
-        if self.daemon is None:
+        if self.daemon_controller is None:
             return
         try:
-            is_suspended = self.daemon.is_suspended()
-            self.daemon.set_suspended(not is_suspended)
+            is_suspended = self.daemon_controller.is_suspended()
+            self.daemon_controller.set_suspended(not is_suspended)
             self.rebuild_menu()
         except DBusError as e:
             logger.error("Failed to toggle global suspend state: %s", e)
@@ -414,7 +415,7 @@ class InputRemapperTrayBin:
     def _on_device_preset_toggle(
         self, widget: Gtk.CheckMenuItem, group_key: str, preset_name: str
     ) -> None:
-        if self.daemon is None:
+        if self.daemon_controller is None:
             return
         active = widget.get_active()
         if active:
@@ -422,8 +423,8 @@ class InputRemapperTrayBin:
                 "Starting injection of preset %s for device %s", preset_name, group_key
             )
             try:
-                self.daemon.set_config_dir(self.global_config.get_dir())
-                started = self.daemon.start_injecting(group_key, preset_name)
+                self.daemon_controller.set_config_dir(self.global_config.get_dir())
+                started = self.daemon_controller.start_injecting(group_key, preset_name)
                 self.rebuild_menu()
                 if not started:
                     logger.error("Failed to start injection for device %s", group_key)
@@ -434,7 +435,7 @@ class InputRemapperTrayBin:
         else:
             logger.info("Stopping injection for device %s", group_key)
             try:
-                self.daemon.stop_injecting(group_key)
+                self.daemon_controller.stop_injecting(group_key)
                 self.rebuild_menu()
             except DBusError as e:
                 logger.error("Failed to stop injection: %s", e)

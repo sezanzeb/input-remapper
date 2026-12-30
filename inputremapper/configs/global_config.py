@@ -102,6 +102,7 @@ class GlobalConfig:
         Parameters
         ----------
         path
+            Path to the config.json file
             If set, will change the path to load from and save to.
         """
         if path is not None:

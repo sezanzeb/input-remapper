@@ -24,6 +24,7 @@ import os
 import time
 import unittest
 from unittest.mock import MagicMock, patch
+import subprocess
 
 from inputremapper.bin.input_remapper_control import InputRemapperControlBin
 from inputremapper.configs.global_config import GlobalConfig
@@ -35,13 +36,22 @@ from inputremapper.groups import groups
 from inputremapper.injection.global_uinputs import FrontendUInput, GlobalUInputs
 from inputremapper.injection.injector import InjectorState
 from inputremapper.injection.mapping_handlers.mapping_parser import MappingParser
+from inputremapper.user import UserUtils
 from tests.lib.logger import logger
 from tests.lib.test_setup import test_setup
 from tests.lib.tmp import tmp
 
 options = collections.namedtuple(
     "options",
-    ["command", "config_dir", "preset", "device", "list_devices", "key_names", "debug"],
+    [
+        "command",
+        "preset",
+        "device",
+        "list_devices",
+        "key_names",
+        "debug",
+        "version",
+    ],
 )
 
 
@@ -76,6 +86,14 @@ class TestControl(unittest.TestCase):
             self.global_config, self.migrations
         )
 
+        self.daemon = Daemon(
+            self.global_config,
+            self.global_uinputs,
+            self.mapping_parser,
+        )
+
+        self.daemon.set_dbus_signals(MagicMock(), MagicMock(), MagicMock())
+
     @remove_timeout_from_calls("autoload")
     @remove_timeout_from_calls("autoload_single")
     def test_autoload(self):
@@ -92,7 +110,7 @@ class TestControl(unittest.TestCase):
         Preset(paths[1]).save()
         Preset(paths[2]).save()
 
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
+        daemon = self.daemon
 
         self.input_remapper_control.set_daemon(daemon)
 
@@ -115,10 +133,11 @@ class TestControl(unittest.TestCase):
         self.global_config.set_autoload_preset(groups_[0].key, presets[0])
         self.global_config.set_autoload_preset(groups_[1].key, presets[1])
 
+        daemon.set_config_dir(PathUtils.config_path())
+
         logger.info("Communicate")
         self.input_remapper_control.communicate(
             command="autoload",
-            config_dir=None,
             preset=None,
             device=None,
         )
@@ -138,7 +157,6 @@ class TestControl(unittest.TestCase):
         # calling autoload again doesn't load redundantly
         self.input_remapper_control.communicate(
             command="autoload",
-            config_dir=None,
             preset=None,
             device=None,
         )
@@ -154,7 +172,6 @@ class TestControl(unittest.TestCase):
         # unless the injection in question ist stopped
         self.input_remapper_control.communicate(
             command="stop",
-            config_dir=None,
             preset=None,
             device=groups_[0].key,
         )
@@ -167,7 +184,6 @@ class TestControl(unittest.TestCase):
         )
         self.input_remapper_control.communicate(
             command="autoload",
-            config_dir=None,
             preset=None,
             device=None,
         )
@@ -183,7 +199,6 @@ class TestControl(unittest.TestCase):
         # if a device name is passed, will only start injecting for that one
         self.input_remapper_control.communicate(
             command="stop-all",
-            config_dir=None,
             preset=None,
             device=None,
         )
@@ -197,7 +212,6 @@ class TestControl(unittest.TestCase):
         self.global_config.set_autoload_preset(groups_[1].key, presets[2])
         self.input_remapper_control.communicate(
             command="autoload",
-            config_dir=None,
             preset=None,
             device=groups_[1].key,
         )
@@ -214,7 +228,6 @@ class TestControl(unittest.TestCase):
         # again
         self.input_remapper_control.communicate(
             command="autoload",
-            config_dir=None,
             preset=None,
             device=groups_[1].key,
         )
@@ -236,47 +249,42 @@ class TestControl(unittest.TestCase):
             daemon.autoload_history.may_autoload(groups_[1].key, presets[2])
         )
 
-    @remove_timeout_from_calls("autoload")
-    def test_autoload_other_path(self):
-        device_names = ["Foo Device", "Bar Device"]
-        groups_ = [groups.find(name=name) for name in device_names]
-        presets = ["bar123", "bar2"]
-        config_dir = os.path.join(tmp, "qux", "quux")
-        paths = [
-            os.path.join(config_dir, "presets", device_names[0], presets[0] + ".json"),
-            os.path.join(config_dir, "presets", device_names[1], presets[1] + ".json"),
-        ]
+    def test_skip_autoload_during_boot(self):
+        def run(command, *args, **kwargs):
+            result = MagicMock()
+            if "systemd-analyze" in command:
+                result.stdout.decode.return_value = ""
 
-        Preset(paths[0]).save()
-        Preset(paths[1]).save()
+            if "who" in command:
+                result.stdout.decode.return_value = ""
 
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
-        self.input_remapper_control.set_daemon(daemon)
+            return result
 
-        start_history = []
-        daemon.start_injecting = lambda *args: start_history.append(args)
+        with (
+            patch.object(InputRemapperControlBin, "communicate") as communicate_patch,
+            patch.object(subprocess, "run", side_effect=run),
+            patch.object(UserUtils, "user", "root"),
+        ):
+            InputRemapperControlBin.main(
+                options(
+                    command="autoload",
+                    preset=None,
+                    device=None,
+                    list_devices=False,
+                    key_names=False,
+                    debug=False,
+                    version=False,
+                )
+            )
 
-        self.global_config.path = os.path.join(config_dir, "config.json")
-        self.global_config.load_config()
-        self.global_config.set_autoload_preset(device_names[0], presets[0])
-        self.global_config.set_autoload_preset(device_names[1], presets[1])
-
-        self.input_remapper_control.communicate(
-            command="autoload",
-            config_dir=config_dir,
-            preset=None,
-            device=None,
-        )
-
-        self.assertEqual(len(start_history), 2)
-        self.assertEqual(start_history[0], (groups_[0].key, presets[0]))
-        self.assertEqual(start_history[1], (groups_[1].key, presets[1]))
+            communicate_patch.assert_not_called()
 
     def test_start_stop(self):
         group = groups.find(key="Foo Device 2")
         preset = "preset9"
 
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
+        daemon = self.daemon
+
         self.input_remapper_control.set_daemon(daemon)
 
         start_history = []
@@ -288,7 +296,6 @@ class TestControl(unittest.TestCase):
 
         self.input_remapper_control.communicate(
             command="start",
-            config_dir=None,
             preset=preset,
             device=group.paths[0],
         )
@@ -297,7 +304,6 @@ class TestControl(unittest.TestCase):
 
         self.input_remapper_control.communicate(
             command="stop",
-            config_dir=None,
             preset=None,
             device=group.paths[1],
         )
@@ -308,7 +314,6 @@ class TestControl(unittest.TestCase):
 
         self.input_remapper_control.communicate(
             command="stop-all",
-            config_dir=None,
             preset=None,
             device=None,
         )
@@ -319,14 +324,14 @@ class TestControl(unittest.TestCase):
         group = groups.find(key="Foo Device 2")
         assert group is not None
 
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
+        daemon = self.daemon
+
         self.input_remapper_control.set_daemon(daemon)
 
         # Nothing was started for this device yet
         with patch("builtins.print") as print_mock:
             self.input_remapper_control.communicate(
                 command="get-state",
-                config_dir=None,
                 preset=None,
                 device=group.key,
             )
@@ -339,7 +344,6 @@ class TestControl(unittest.TestCase):
                     with patch("builtins.print") as print_mock:
                         self.input_remapper_control.communicate(
                             command="get-state",
-                            config_dir=None,
                             preset=None,
                             device=group.paths[0],
                         )
@@ -357,7 +361,6 @@ class TestControl(unittest.TestCase):
         with patch("builtins.print") as print_mock:
             self.input_remapper_control.communicate(
                 command="get-active-preset",
-                config_dir=None,
                 preset=None,
                 device=group.key,
             )
@@ -369,7 +372,6 @@ class TestControl(unittest.TestCase):
             with patch("builtins.print") as print_mock:
                 self.input_remapper_control.communicate(
                     command="get-active-preset",
-                    config_dir=None,
                     preset=None,
                     device=group.paths[0],
                 )
@@ -382,72 +384,17 @@ class TestControl(unittest.TestCase):
         assert group is not None
         preset = "preset9"
 
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
+        daemon = self.daemon
+
         self.input_remapper_control.set_daemon(daemon)
 
         self.input_remapper_control.communicate(
             command="quit",
-            config_dir=None,
             preset=preset,
             device=group.paths[0],
         )
 
         quit_mock.assert_called_once()
-
-    def test_config_not_found(self):
-        key = "Foo Device 2"
-        path = "~/a/preset.json"
-        config_dir = "/foo/bar"
-
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
-        self.input_remapper_control.set_daemon(daemon)
-
-        start_history = []
-        stop_history = []
-        daemon.start_injecting = lambda *args: start_history.append(args)
-        daemon.stop_injecting = lambda *args: stop_history.append(args)
-
-        self.assertRaises(
-            SystemExit,
-            lambda: self.input_remapper_control.communicate(
-                command="start",
-                config_dir=config_dir,
-                preset=path,
-                device=key,
-            ),
-        )
-
-        self.assertRaises(
-            SystemExit,
-            lambda: self.input_remapper_control.communicate(
-                command="stop",
-                config_dir=config_dir,
-                preset=None,
-                device=key,
-            ),
-        )
-
-    def test_autoload_config_dir(self):
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
-
-        path = os.path.join(tmp, "foo")
-        os.makedirs(path)
-        with open(os.path.join(path, "config.json"), "w") as file:
-            file.write('{"autoload":{"foo": "bar"}}')
-
-        self.assertIsNone(self.global_config.get_autoload_preset("foo"))
-        daemon.set_config_dir(path)
-        # since daemon and this test share the same memory, the global_config
-        # object that this test can access will be modified
-        self.assertEqual(self.global_config.get_autoload_preset("foo"), "bar")
-
-        # passing a path that doesn't exist or a path that doesn't contain
-        # a config.json file won't do anything
-        os.makedirs(os.path.join(tmp, "bar"))
-        daemon.set_config_dir(os.path.join(tmp, "bar"))
-        self.assertEqual(self.global_config.get_autoload_preset("foo"), "bar")
-        daemon.set_config_dir(os.path.join(tmp, "qux"))
-        self.assertEqual(self.global_config.get_autoload_preset("foo"), "bar")
 
     def test_internals_reader(self):
         with patch.object(os, "system") as os_system_patch:

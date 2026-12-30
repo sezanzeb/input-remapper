@@ -31,6 +31,7 @@ from inputremapper.user import UserUtils
 class PathUtils:
     @staticmethod
     def config_path() -> str:
+        # TODO rename to config_dir
         # TODO when proper DI is being done, construct PathUtils and configure it
         #  in the constructor. Then there is no need to recompute the config_path
         #  each time. Tests might have overwritten UserUtils.home.

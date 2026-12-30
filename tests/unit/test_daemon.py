@@ -34,7 +34,8 @@ from inputremapper.configs.input_config import InputCombination, InputConfig
 from inputremapper.configs.keyboard_layout import keyboard_layout
 from inputremapper.configs.paths import PathUtils
 from inputremapper.configs.preset import Preset
-from inputremapper.daemon import DAEMON, SYSTEM_BUS, Daemon
+from inputremapper.daemon import Daemon
+from inputremapper.daemon_controller import DAEMON, SYSTEM_BUS, DaemonController
 from inputremapper.groups import groups
 from inputremapper.injection.global_uinputs import GlobalUInputs, UInput
 from inputremapper.injection.injector import InjectorState
@@ -54,7 +55,6 @@ class TestDaemon(unittest.TestCase):
     new_fixture_path = "/dev/input/event9876"
 
     def setUp(self):
-        self.daemon = None
         self.global_config = GlobalConfig()
         self.global_uinputs = GlobalUInputs(UInput)
         PathUtils.mkdir(PathUtils.get_config_path())
@@ -65,23 +65,28 @@ class TestDaemon(unittest.TestCase):
         self.global_uinputs.devices = {}
         self.global_uinputs.is_service = True
 
+        self.daemon = Daemon(
+            self.global_config,
+            self.global_uinputs,
+            self.mapping_parser,
+        )
+        self.daemon_controller = DaemonController(self.daemon)
+
     def tearDown(self):
         # avoid race conditions with other tests, daemon may run processes
-        if self.daemon is not None:
-            self.daemon.stop_all()
-            self.daemon = None
+        self.daemon.stop_all()
 
         cleanup()
 
     @patch.object(os, "system")
-    def test_connect(self, os_system_mock: MagicMock):
+    def test_connect_1(self, os_system_mock: MagicMock):
         self.assertFalse(is_service_running())
 
         # no daemon runs, should try to run it via pkexec instead.
         # It fails due to the patch on os.system and therefore exits the process
-        self.assertRaises(SystemExit, Daemon.connect)
+        self.assertRaises(SystemExit, DaemonController.connect)
         os_system_mock.assert_called_once()
-        self.assertIsNone(Daemon.connect(False))
+        self.assertIsNone(DaemonController.connect(False))
 
         # make the connect command work this time by acting like a connection is
         # available:
@@ -98,10 +103,10 @@ class TestDaemon(unittest.TestCase):
 
         with patch.object(DAEMON, "get_proxy") as get_mock:
             get_mock.return_value = FakeConnection()
-            self.assertIsInstance(Daemon.connect(), FakeConnection)
+            self.assertIsInstance(DaemonController.connect(), FakeConnection)
             self.assertEqual(set_config_dir_callcount, 1)
 
-            self.assertIsInstance(Daemon.connect(False), FakeConnection)
+            self.assertIsInstance(DaemonController.connect(False), FakeConnection)
             self.assertEqual(set_config_dir_callcount, 2)
 
     def test_connect_when_system_bus_is_unavailable(self):
@@ -119,7 +124,7 @@ class TestDaemon(unittest.TestCase):
                 side_effect=GLib.Error("Could not connect: No such file or directory"),
             ),
         ):
-            self.assertIsNone(Daemon.connect(False))
+            self.assertIsNone(DaemonController.connect(False))
 
     @patch.object(os, "system")
     def test_connect_fallback_when_system_bus_is_unavailable(
@@ -135,7 +140,7 @@ class TestDaemon(unittest.TestCase):
             ),
         ):
             with self.assertRaises(SystemExit) as context:
-                Daemon.connect()
+                DaemonController.connect()
 
         self.assertEqual(context.exception.code, 8)
         os_system_mock.assert_called_once()
@@ -182,12 +187,6 @@ class TestDaemon(unittest.TestCase):
         push_events(
             fixtures.gamepad,
             [InputEvent.key(BTN_B, 1, fixtures.gamepad.get_device_hash())],
-        )
-
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
         )
 
         self.assertFalse(uinput_write_history_pipe[0].poll())
@@ -282,11 +281,6 @@ class TestDaemon(unittest.TestCase):
 
         preset.save()
         self.global_config.set_autoload_preset(group_key, preset_name)
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
 
         # make sure the devices are populated
         groups.refresh()
@@ -322,12 +316,6 @@ class TestDaemon(unittest.TestCase):
         device_9876 = "9876 name"
         # this test only makes sense if this device is unknown yet
         self.assertIsNone(groups.find(name=device_9876))
-
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
 
         # make sure the devices are populated
         groups.refresh()
@@ -401,11 +389,6 @@ class TestDaemon(unittest.TestCase):
 
         # test setup complete
 
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
         self.daemon.set_config_dir(config_dir)
 
         self.daemon.start_injecting(group.key, preset_name)
@@ -423,13 +406,6 @@ class TestDaemon(unittest.TestCase):
         group = groups.find(key=group_key)
         preset_name = "preset8"
 
-        daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
-        self.daemon = daemon
-
         pereset = Preset(group.get_preset_path(preset_name))
         pereset.add(
             mapping_from_combination(
@@ -439,6 +415,8 @@ class TestDaemon(unittest.TestCase):
             )
         )
         pereset.save()
+
+        daemon = self.daemon
 
         # start
         daemon.start_injecting(group_key, preset_name)
@@ -495,9 +473,6 @@ class TestDaemon(unittest.TestCase):
         group_key = "Qux/[Device]?"
         group = groups.find(key=group_key)
 
-        daemon = Daemon(self.global_config, self.global_uinputs, self.mapping_parser)
-        self.daemon = daemon
-
         preset = Preset(group.get_preset_path(preset_name))
         preset.add(
             mapping_from_combination(
@@ -508,16 +483,18 @@ class TestDaemon(unittest.TestCase):
         )
         preset.save()
 
+        daemon = self.daemon
+
         # no autoloading is configured yet
-        self.daemon._autoload(group_key)
+        daemon._autoload(group_key)
         self.assertNotIn(group_key, daemon.autoload_history._autoload_history)
         self.assertTrue(daemon.autoload_history.may_autoload(group_key, preset_name))
 
         self.global_config.set_autoload_preset(group_key, preset_name)
-        len_before = len(self.daemon.autoload_history._autoload_history)
+        len_before = len(daemon.autoload_history._autoload_history)
         # now autoloading is configured, so it will autoload
-        self.daemon._autoload(group_key)
-        len_after = len(self.daemon.autoload_history._autoload_history)
+        daemon._autoload(group_key)
+        len_after = len(daemon.autoload_history._autoload_history)
         self.assertEqual(
             daemon.autoload_history._autoload_history[group_key][1],
             preset_name,
@@ -527,7 +504,7 @@ class TestDaemon(unittest.TestCase):
         self.assertEqual(len_before + 1, len_after)
 
         # calling duplicate get_autoload does nothing
-        self.daemon._autoload(group_key)
+        daemon._autoload(group_key)
         self.assertEqual(
             daemon.autoload_history._autoload_history[group_key][1],
             preset_name,
@@ -536,27 +513,22 @@ class TestDaemon(unittest.TestCase):
         self.assertFalse(daemon.autoload_history.may_autoload(group_key, preset_name))
 
         # explicit start_injecting clears the autoload history
-        self.daemon.start_injecting(group_key, preset_name)
+        daemon.start_injecting(group_key, preset_name)
         self.assertTrue(daemon.autoload_history.may_autoload(group_key, preset_name))
 
         # calling autoload for (yet) unknown devices does nothing
-        len_before = len(self.daemon.autoload_history._autoload_history)
-        self.daemon._autoload("unknown-key-1234")
-        len_after = len(self.daemon.autoload_history._autoload_history)
+        len_before = len(daemon.autoload_history._autoload_history)
+        daemon._autoload("unknown-key-1234")
+        len_after = len(daemon.autoload_history._autoload_history)
         self.assertEqual(len_before, len_after)
 
         # autoloading input-remapper devices does nothing
-        len_before = len(self.daemon.autoload_history._autoload_history)
-        self.daemon.autoload_single("Bar Device")
-        len_after = len(self.daemon.autoload_history._autoload_history)
+        len_before = len(daemon.autoload_history._autoload_history)
+        daemon.autoload_single("Bar Device")
+        len_after = len(daemon.autoload_history._autoload_history)
         self.assertEqual(len_before, len_after)
 
     def test_autoload_2(self):
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
         history = self.daemon.autoload_history._autoload_history
 
         # existing device
@@ -597,11 +569,6 @@ class TestDaemon(unittest.TestCase):
 
         self.global_config.set_autoload_preset(group.key, preset_name)
 
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
         groups.set_groups([])  # caused the bug
         self.assertIsNone(groups.find(key="Foo Device 2"))
         self.daemon.autoload()
@@ -626,12 +593,6 @@ class TestDaemon(unittest.TestCase):
             )
         )
         preset.save()
-
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
 
         # Initially, not suspended
         self.assertFalse(self.daemon.is_suspended())
@@ -679,12 +640,6 @@ class TestDaemon(unittest.TestCase):
         # make sure the devices are populated
         groups.refresh()
 
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
-
         dump = self.daemon.get_groups()
         serialized = json.loads(dump)
 
@@ -708,12 +663,6 @@ class TestDaemon(unittest.TestCase):
         )
         preset.save()
 
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
-
         calls = []
         self.daemon.state_changed.connect(calls.append)
 
@@ -726,14 +675,8 @@ class TestDaemon(unittest.TestCase):
         self.assertEqual(calls, [group.key, group.key])
 
     def test_publish_retries_until_bus_name_available(self):
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
-
         with (
-            patch("inputremapper.daemon.SYSTEM_BUS") as bus_mock,
+            patch("inputremapper.daemon_controller.SYSTEM_BUS") as bus_mock,
             patch("inputremapper.daemon.time.sleep") as sleep_mock,
             patch("inputremapper.daemon.time.monotonic", side_effect=[0.0, 0.05]),
         ):
@@ -742,21 +685,15 @@ class TestDaemon(unittest.TestCase):
                 None,
             ]
 
-            self.daemon.publish(timeout=2.0)
+            self.daemon_controller.publish(timeout=2.0)
 
             bus_mock.publish_object.assert_called_once()
             self.assertEqual(bus_mock.register_service.call_count, 2)
             sleep_mock.assert_called_once_with(0.05)
 
     def test_publish_exits_after_timeout(self):
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
-
         with (
-            patch("inputremapper.daemon.SYSTEM_BUS") as bus_mock,
+            patch("inputremapper.daemon_controller.SYSTEM_BUS") as bus_mock,
             patch("inputremapper.daemon.time.sleep"),
             patch("inputremapper.daemon.time.monotonic", side_effect=[0.0, 2.5]),
         ):
@@ -765,23 +702,17 @@ class TestDaemon(unittest.TestCase):
             )
 
             with self.assertRaises(SystemExit) as ctx:
-                self.daemon.publish(timeout=2.0)
+                self.daemon_controller.publish(timeout=2.0)
 
             self.assertEqual(ctx.exception.code, 9)
             bus_mock.unpublish_object.assert_called_once_with(DAEMON.object_path)
 
     def test_run_disconnects_bus_on_sigterm(self):
-        self.daemon = Daemon(
-            self.global_config,
-            self.global_uinputs,
-            self.mapping_parser,
-        )
-
-        with patch("inputremapper.daemon.SYSTEM_BUS") as bus_mock:
-            # Daemon.run() registers GLib.unix_signal_add for SIGTERM to call
+        with patch("inputremapper.daemon_controller.SYSTEM_BUS") as bus_mock:
+            # DaemonController.run() registers GLib.unix_signal_add for SIGTERM to call
             # loop.quit(), so this exits run() cleanly instead of killing the test runner.
             GLib.idle_add(lambda: os.kill(os.getpid(), signal.SIGTERM) and False)
-            self.daemon.run()
+            self.daemon_controller.run()
             bus_mock.disconnect.assert_called_once()
 
 

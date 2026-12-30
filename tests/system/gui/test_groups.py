@@ -34,6 +34,7 @@ gi.require_version("GLib", "2.0")
 
 from inputremapper.configs.global_config import GlobalConfig
 from inputremapper.daemon import Daemon
+from inputremapper.daemon_controller import DaemonController
 from inputremapper.gui.utils import gtk_iteration
 from tests.lib.test_setup import test_setup
 from tests.system.gui.gui_test_base import (
@@ -74,16 +75,24 @@ class TestGroupsFromReaderService(unittest.TestCase):
         global_uinputs = GlobalUInputs(UInput)
         mapping_parser = MappingParser(global_uinputs)
 
-        return Daemon(
+        daemon = Daemon(
             global_config,
             global_uinputs,
             mapping_parser,
         )
 
+        daemon.set_dbus_signals(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+        )
+
+        return daemon
+
     def patch_daemon(self):
         # don't try to connect, return an object instance of it instead
         self.daemon_connect_patch = patch.object(
-            Daemon,
+            DaemonController,
             "connect",
             lambda: self.bootstrap_daemon(),
         )

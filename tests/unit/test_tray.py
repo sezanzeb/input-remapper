@@ -67,7 +67,10 @@ class TestTray(unittest.TestCase):
         tray = tray or self.tray
         with (
             patch.object(ProcessUtils, "count_python_processes", return_value=1),
-            patch("inputremapper.daemon.Daemon.connect", return_value=self.fake_daemon),
+            patch(
+                "inputremapper.daemon_controller.DaemonController.connect",
+                return_value=self.fake_daemon,
+            ),
             patch.object(Gtk, "main", lambda: None),
         ):
             tray.run()
