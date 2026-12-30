@@ -113,7 +113,7 @@ class TestDaemonControllerPermissionsBase(unittest.TestCase):
 
     def mock_stat(
         self,
-        owners: dict[str, int],
+        owners: dict[str, int] | None = None,
         modes: dict[str, int] | None = None,
     ):
         """Set the path, and all its subdirectores and files, to the specified
@@ -129,13 +129,15 @@ class TestDaemonControllerPermissionsBase(unittest.TestCase):
 
             # Entries further down in the dicts overwrite previous entries
 
-            for a in owners or {}:
-                if a in path:
-                    st_uid = owners[a]
+            if owners is not None:
+                for a in owners:
+                    if a in path:
+                        st_uid = owners[a]
 
-            for a in modes or {}:
-                if a in path:
-                    st_mode = modes[a]
+            if modes is not None:
+                for a in modes or {}:
+                    if a in path:
+                        st_mode = modes[a]
 
             return SimpleNamespace(
                 st_uid=st_uid,
