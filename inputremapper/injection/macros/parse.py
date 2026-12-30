@@ -458,7 +458,7 @@ class Parser:
         macro
             "repeat(3, key(a).wait(10))"
             "repeat(2, key(a).key(KEY_A)).key(b)"
-            "wait(1000).modify(Shift_L, repeat(2, k(a))).wait(10, 20).key(b)"
+            "wait(1000).modify(KEY_LEFTSHIFT, repeat(2, k(a))).wait(10, 20).key(b)"
         context : Context, or None for use in Frontend
         mapping
             the mapping for the macro, or None for use in Frontend

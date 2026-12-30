@@ -5,9 +5,13 @@ Examples for particular devices and/or use cases:
 ## Event Names
 
 - Alphanumeric `a` to `z` and `0` to `9`
-- Modifiers `Alt_L` `Control_L` `Control_R` `Shift_L` `Shift_R`
+- Modifiers `KEY_LEFTALT` `KEY_RIGHTALT` `KEY_LEFTCTRL` `KEY_RIGHTCTRL` `KEY_LEFTSHIFT` `KEY_LEFTMETA` ...
 - Mouse buttons `BTN_LEFT` `BTN_RIGHT` `BTN_MIDDLE` `BTN_SIDE` ...
-- Multimedia keys `KEY_NEXTSONG` `KEY_PLAYPAUSE` `XF86AudioMicMute` ...
+- Multimedia keys `KEY_NEXTSONG` `KEY_PLAYPAUSE` ...
+
+With xmodmap installed, additional media keys (i.e. `XF86AudioMute`, `XF86PowerOff`), and alternate
+names (generally dropping the "KEY_" prefix and using alternate casing) are made available
+(`F5`, `space`, `Caps_Lock`).
 
 Mouse movements have to be performed by macros. See below.
 
@@ -18,7 +22,7 @@ Mouse movements have to be performed by macros. See below.
 - `wheel(down, 10)` `wheel(up, 10)` Scroll while the input is pressed.
 - `mouse(left, 5)` `mouse(right, 2)` `mouse(up, 1)` `mouse(down, 3)` Move the cursor while the input is pressed.
 - `repeat(3, key(a).w(500))` a, a, a with 500ms pause
-- `modify(Control_L, key(a).key(x))` CTRL + a, CTRL + x
+- `modify(KEY_LEFTCTRL, key(a).key(x))` CTRL + a, CTRL + x
 - `key(1).hold(key(2)).key(3)` writes 1 2 2 ... 2 2 3 while the key is pressed
 - `event(EV_REL, REL_X, 10)` moves the mouse cursor 10px to the right
 - `mouse(right, 4)` which keeps moving the mouse while pressed
@@ -146,19 +150,19 @@ Wayland than with X11.
 Alt+TAB, Enter, Alt+TAB:
 
 ```
-modify(Alt_L, key(tab)).wait(250).
+modify(KEY_LEFTALT, key(tab)).wait(250).
 key(KP_Enter).key(key_UP).wait(150).
-modify(Alt_L, key(tab))
+modify(KEY_LEFTALT, key(tab))
 ```
 
 ## Home Row Mods
 
 See https://precondition.github.io/home-row-mods#home-row-mods-order
 
-- a: `mod_tap(a, Super_L)`
-- s: `mod_tap(s, Alt_L)`
-- d: `mod_tap(d, Shift_L)`
-- f: `mod_tap(f, Control_L)`
+- a: `mod_tap(a, KEY_LEFTMETA)`
+- s: `mod_tap(s, KEY_LEFTALT)`
+- d: `mod_tap(d, KEY_LEFTSHIFT)`
+- f: `mod_tap(f, KEY_LEFTCTRL)`
 
 ## Emitting Unavailable Symbols
 

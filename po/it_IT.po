@@ -637,8 +637,8 @@ msgstr ""
 #~ msgid "m"
 #~ msgstr "m"
 
-#~ msgid "m(Control_L, k(a).k(x))"
-#~ msgstr "m(Control_L, k(a).k(x))"
+#~ msgid "m(KEY_LEFTCTRL, k(a).k(x))"
+#~ msgstr "m(KEY_LEFTCTRL, k(a).k(x))"
 
 #~ msgid "mouse"
 #~ msgstr "mouse"
