@@ -329,7 +329,8 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
                 },
                 {
                     # only a specific preset json
-                    self.new_preset_path: 0o664 | stat.S_IWOTH,
+                    self.new_preset_path: 0o664
+                    | stat.S_IWOTH,
                 },
             ),
             self.mock_caller_uid(1001),
@@ -453,6 +454,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
         self.daemon.start_injecting.assert_not_called()
 
 
+# These tests should fail if followlinks=False in _assert_config_dir_secure
 class TestSymlinks(TestDaemonControllerPermissionsBase):
     def setUp(self) -> None:
         self.clear()
@@ -488,8 +490,6 @@ class TestSymlinks(TestDaemonControllerPermissionsBase):
             pass
 
     def test_set_config_dir_denies_insecure_symlinks_1(self) -> None:
-        # only the parent directory
-        # They may not be writable by others
         self.daemon.config_dir = None
 
         os.makedirs(self.directory_outside_config, exist_ok=True)
@@ -512,10 +512,6 @@ class TestSymlinks(TestDaemonControllerPermissionsBase):
         self.daemon.set_config_dir.assert_not_called()
 
     def test_set_config_dir_denies_insecure_symlinks_2(self) -> None:
-        # This test should fail if followlinks=False in _assert_config_dir_secure
-
-        # only the parent directory
-        # They may not be writable by others
         self.daemon.config_dir = None
 
         os.makedirs(self.directory_outside_config, exist_ok=True)
@@ -531,6 +527,33 @@ class TestSymlinks(TestDaemonControllerPermissionsBase):
                 # Match the filename, os.walk does not use the "source"
                 # (the path outside the config dir) as root when walking.
                 {"malicious.json": 0o664 | stat.S_IWOTH},
+            ),
+            self.mock_caller_uid(1001),
+            self.mock_logged_in_users([1001]),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_denies_insecure_symlinks_3(self) -> None:
+        self.daemon.config_dir = None
+
+        os.makedirs(self.directory_outside_config, exist_ok=True)
+        malicious = os.path.join(self.directory_outside_config, "malicious.json")
+        with open(malicious, "w") as f:
+            f.write("{}")
+
+        os.symlink(self.directory_outside_config, self.symlink_in_config_dir)
+
+        with (
+            self.mock_stat(
+                # Match the filename, os.walk does not use the "source"
+                # (the path outside the config dir) as root when walking.
+                {self.new_config_dir: 1001, "malicious.json": 1002},
             ),
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
