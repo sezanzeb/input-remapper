@@ -504,7 +504,4 @@ class DaemonController:
             stdout=subprocess.DEVNULL,
             check=False,
         )
-        if result.returncode != 0:
-            return False
-
-        return True
+        return result.returncode == 0
