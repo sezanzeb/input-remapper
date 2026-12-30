@@ -135,7 +135,7 @@ class TestDaemonControllerPermissionsBase(unittest.TestCase):
                         st_uid = owners[a]
 
             if modes is not None:
-                for a in modes or {}:
+                for a in modes:
                     if a in path:
                         st_mode = modes[a]
 
@@ -331,8 +331,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
                 },
                 {
                     # only a specific preset json
-                    self.new_preset_path: 0o664
-                    | stat.S_IWOTH,
+                    self.new_preset_path: 0o664 | stat.S_IWOTH,
                 },
             ),
             self.mock_caller_uid(1001),
