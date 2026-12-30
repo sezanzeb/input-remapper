@@ -296,14 +296,14 @@ class DaemonController:
 
     @accepts_additional_arguments
     def get_state(self, group_key: str, *, call_info: CallInfo) -> InjectorState:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         return self.daemon.get_state(group_key)
 
     @accepts_additional_arguments
     def start_injecting(
         self, group_key: str, preset_name: str, *, call_info: CallInfo
     ) -> bool:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         return self.daemon.start_injecting(group_key, preset_name)
 
     def stop_all(self) -> None:
@@ -313,17 +313,17 @@ class DaemonController:
 
     @accepts_additional_arguments
     def set_suspended(self, suspended: bool, *, call_info: CallInfo) -> None:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         self.daemon.set_suspended(suspended)
 
     @accepts_additional_arguments
     def is_suspended(self, *, call_info: CallInfo) -> bool:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         return self.daemon.is_suspended()
 
     @accepts_additional_arguments
     def get_active_preset(self, group_key: str, *, call_info: CallInfo) -> str:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         return self.daemon.get_active_preset(group_key)
 
     @accepts_additional_arguments
@@ -343,7 +343,7 @@ class DaemonController:
 
         # 2. Check the caller owns the config. Don't allow any arbitrary user to make
         # input-remapper read the contents of other users files.
-        self._assert_path_ownership(call_info, config_dir)
+        self._assert_path_ownership(config_dir, call_info)
 
         # 3. Check if the config is secure
         self._assert_config_dir_secure(config_dir, call_info)
@@ -359,7 +359,7 @@ class DaemonController:
             # may change the config_dir.
             # If they are logged out, this condition allows the next user who logs in
             # to automatically load their own presets without premission problems.
-            self._assert_path_ownership(call_info, self.daemon.config_dir)
+            self._assert_path_ownership(self.daemon.config_dir, call_info)
 
         # All permission checks passed
         self.daemon.set_config_dir(config_dir)
@@ -369,12 +369,12 @@ class DaemonController:
 
     @accepts_additional_arguments
     def autoload(self, *, call_info: CallInfo) -> None:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         self.daemon.autoload()
 
     @accepts_additional_arguments
     def autoload_single(self, group_key: str, *, call_info: CallInfo) -> None:
-        self._assert_path_ownership(call_info, self.daemon.config_dir)
+        self._assert_path_ownership(self.daemon.config_dir, call_info)
         self.daemon.autoload_single(group_key)
 
     def hello(self, out: str) -> str:
@@ -389,12 +389,12 @@ class DaemonController:
         # input group or without being started using root privileges.
         self.daemon.quit()
 
-    def _assert_path_ownership(
-        self,
-        call_info,
-        path: str | None,
-    ) -> None:
+    def _assert_path_ownership(self, path: str | None, call_info) -> None:
         """Check that the requesting user owns the path."""
+        # I always pass call_info as argument instead of any uids, even if it causes
+        # it to redundantly resolve the same user multiple times, to avoid mixing up
+        # file-owner uids and caller uids.
+
         if path == None:
             # No config dir set, first come first serve
             return
@@ -435,13 +435,13 @@ class DaemonController:
         for root, dirnames, filenames in os.walk(directory):
             self._assert_path_is_not_a_symlink(root)
             self._assert_path_secure(root)
-            self._assert_path_ownership(call_info, root)
+            self._assert_path_ownership(root, call_info)
 
             for name in filenames + dirnames:
                 path = os.path.join(root, name)
                 self._assert_path_is_not_a_symlink(path)
                 self._assert_path_secure(path)
-                self._assert_path_ownership(call_info, path)
+                self._assert_path_ownership(path, call_info)
 
     def _assert_path_secure(self, path: str) -> None:
         """Make sure this path can only be written to by the owner, group or root."""
