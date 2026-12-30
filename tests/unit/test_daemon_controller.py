@@ -456,7 +456,6 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
 
 class TestSymlinks(TestDaemonControllerPermissionsBase):
     def setUp(self) -> None:
-        self.clear()
         super().setUp()
 
         # A directory, to which a symlink leads
@@ -468,25 +467,10 @@ class TestSymlinks(TestDaemonControllerPermissionsBase):
         self.symlink_in_config_dir = self.new_config_dir + "/symlink-destination"
 
     def tearDown(self) -> None:
-        self.clear()
+        shutil.rmtree(self.directory_outside_config)
 
-    def clear(self) -> None:
-        try:
-            shutil.rmtree(self.directory_outside_config)
-        except Exception:
-            pass
-        try:
-            shutil.rmtree(self.symlink_in_config_dir)
-        except Exception:
-            pass
-        try:
-            os.unlink(self.directory_outside_config)
-        except Exception:
-            pass
-        try:
+        if os.path.islink(self.symlink_in_config_dir):
             os.unlink(self.symlink_in_config_dir)
-        except Exception:
-            pass
 
     def test_set_config_dir_rejects_symlinks_subdir(self) -> None:
         self.daemon.config_dir = None

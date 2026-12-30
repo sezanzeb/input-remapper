@@ -455,6 +455,7 @@ class DaemonController:
 
     def _assert_path_is_not_a_symlink(self, path: str) -> None:
         if os.path.islink(path):
+            logger.error('Permission denied: "%s" is a symlink', path)
             raise PermissionError(f'{PERMISSION_DENIED}: "{path}" is a symlink')
 
     def _get_caller_uid(self, call_info: CallInfo) -> int:
