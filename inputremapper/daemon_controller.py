@@ -311,6 +311,7 @@ class DaemonController:
     def start_injecting(
         self, group_key: str, preset_name: str, *, call_info: CallInfo
     ) -> bool:
+        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
         return self.daemon.start_injecting(group_key, preset_name)
 
@@ -321,6 +322,7 @@ class DaemonController:
 
     @accepts_additional_arguments
     def set_suspended(self, suspended: bool, *, call_info: CallInfo) -> None:
+        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
         self.daemon.set_suspended(suspended)
 
@@ -378,11 +380,13 @@ class DaemonController:
 
     @accepts_additional_arguments
     def autoload(self, *, call_info: CallInfo) -> None:
+        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
         self.daemon.autoload()
 
     @accepts_additional_arguments
     def autoload_single(self, group_key: str, *, call_info: CallInfo) -> None:
+        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
         self.daemon.autoload_single(group_key)
 
@@ -519,3 +523,11 @@ class DaemonController:
             check=False,
         )
         return result.returncode == 0
+
+    def _assert_session_original(self) -> None:
+        """Check that there is not currently another user working in a session."""
+        if self.session_monitor.is_session_original():
+            return
+
+        logger.error("Permission denied: wrong session")
+        raise PermissionError(f"{PERMISSION_DENIED}: wrong session")

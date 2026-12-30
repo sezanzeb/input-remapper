@@ -35,12 +35,13 @@ class SessionMonitor:
 
     # state
     initial_session_id = -1
+    current_session_id = -1
     suspension_state = False
 
-    def __init__(self, daemon: Daemon):
+    def __init__(self, daemon: Daemon) -> None:
         self.daemon = daemon
 
-    def initialize(self):
+    def initialize(self) -> None:
         self.seat = self.bus.get_proxy(
             self.service,
             self.seat_path,
@@ -52,37 +53,47 @@ class SessionMonitor:
             self.properties_interface,
         )
 
-        # Connect before reading the initial value.
+        # Connect before reading the initial value
         properties.PropertiesChanged.connect(self._on_properties_changed)
 
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         self.initial_session_id = self.seat.ActiveSession[0]
         self.suspension_state = self.daemon.is_suspended()
 
-    def _handle_session_change(self, active_session):
-        new_session_id = active_session[0]
+    # TODO don't allow to resume until session changed back
 
-        if self.initial_session_id != new_session_id:
+    def is_session_original(self) -> bool:
+        return self.current_session_id == self.initial_session_id
+
+    def _handle_session_change(self, active_session) -> None:
+        # TODO verify types
+        print("### active_session", active_session)
+        self.current_session_id = active_session[0]
+
+        if self.initial_session_id != self.current_session_id:
             # Do not affect the session of another user
             logger.info(
                 "Session changed from %s to %s, suspending",
                 self.initial_session_id,
-                new_session_id,
+                self.current_session_id,
             )
             self.suspension_state = self.daemon.is_suspended()
             self.daemon.set_suspended(True)
         else:
             # restore
             logger.info(
-                "Session changed from %s to %s, was suspended: %s",
+                "Session restored from %s to %s, was suspended: %s",
                 self.initial_session_id,
-                new_session_id,
+                self.current_session_id,
                 self.suspension_state,
             )
             self.daemon.set_suspended(self.suspension_state)
 
-    def _on_properties_changed(self, interface, changed, _invalidated):
+    def _on_properties_changed(self, interface, changed: dict, _) -> None:
+        # TODO verify types
+        print("### interface", interface)
+        print("### changed", changed)
         if interface == self.seat_interface and "ActiveSession" in changed:
             self._handle_session_change(changed["ActiveSession"])

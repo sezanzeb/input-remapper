@@ -46,6 +46,7 @@ def walk_paths(root: str) -> list[str]:
 class TestDaemonControllerPermissionsBase(unittest.TestCase):
     def setUp(self) -> None:
         self.daemon = unittest.mock.MagicMock()
+        self.session_monitor = unittest.mock.MagicMock()
 
         def set_config_dir(config_dir):
             # Important to really test what is happening when a second call is made.
@@ -58,7 +59,8 @@ class TestDaemonControllerPermissionsBase(unittest.TestCase):
         self.set_up_new_config()
 
         self.daemon.config_dir = self.current_config_dir
-        self.daemon_controller = DaemonController(self.daemon)
+        self.daemon_controller = DaemonController(self.daemon, self.session_monitor)
+        # TODO test that self.session_monitor.reset() has been called on set_config_dir
         self.call_info = {"sender": ":1.42"}
 
     def set_up_current_config(self):
@@ -331,8 +333,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
                 },
                 {
                     # only a specific preset json
-                    self.new_preset_path: 0o664
-                    | stat.S_IWOTH,
+                    self.new_preset_path: 0o664 | stat.S_IWOTH,
                 },
             ),
             self.mock_caller_uid(1001),

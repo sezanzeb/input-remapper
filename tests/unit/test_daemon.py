@@ -70,7 +70,11 @@ class TestDaemon(unittest.TestCase):
             self.global_uinputs,
             self.mapping_parser,
         )
-        self.daemon_controller = DaemonController(self.daemon)
+        self.session_monitor = MagicMock()
+        self.daemon_controller = DaemonController(
+            self.daemon,
+            self.session_monitor,
+        )
 
     def tearDown(self):
         # avoid race conditions with other tests, daemon may run processes
