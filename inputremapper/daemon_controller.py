@@ -432,10 +432,14 @@ class DaemonController:
             logger.error('Permission denied: "%s" does not exist', directory)
             raise PermissionError(f"{PERMISSION_DENIED}, {directory} does not exist")
 
-        for root, dirnames, filenames in os.walk(directory, followlinks=True):
+        for root, dirnames, filenames in os.walk(directory):
+            self._assert_path_is_not_a_symlink(root)
             self._assert_path_secure(root)
-            for name in filenames:
+            self._assert_path_ownership(call_info, root)
+
+            for name in filenames + dirnames:
                 path = os.path.join(root, name)
+                self._assert_path_is_not_a_symlink(path)
                 self._assert_path_secure(path)
                 self._assert_path_ownership(call_info, path)
 
@@ -448,6 +452,10 @@ class DaemonController:
             raise PermissionError(
                 f"{PERMISSION_DENIED}, {path} should not be writable by others"
             )
+
+    def _assert_path_is_not_a_symlink(self, path: str) -> None:
+        if os.path.islink(path):
+            raise PermissionError(f'{PERMISSION_DENIED}: "{path}" is a symlink')
 
     def _get_caller_uid(self, call_info: CallInfo) -> int:
         sender = call_info["sender"]
