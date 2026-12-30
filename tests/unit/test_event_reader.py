@@ -29,6 +29,7 @@ from evdev.ecodes import (
     ABS_X,
     ABS_Y,
     BTN_A,
+    BTN_B,
     EV_ABS,
     EV_KEY,
     EV_REL,
@@ -298,3 +299,57 @@ class TestEventReader(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.1)
 
         reset_mock.assert_called_once()
+
+    async def test_origin_aliases(self) -> None:
+        keyboard_layout.clear()
+        code_j = 105
+        keyboard_layout._set("j", code_j)
+
+        primary_hash = fixtures.foo_device_2_keyboard.get_device_hash()
+        preset = Preset()
+        preset.add(
+            mapping_from_combination(
+                InputCombination(
+                    [InputConfig(type=EV_KEY, code=BTN_A, origin_hash=primary_hash)]
+                ),
+                "keyboard",
+                "j",
+            )
+        )
+
+        context = Context(
+            preset,
+            {},
+            {self.source_hash: self.forward_uinput},
+            self.mapping_parser,
+        )
+        event_reader = EventReader(
+            context,
+            self.gamepad_source,
+            self.stop_event,
+            origin_aliases={(EV_KEY, BTN_A): primary_hash},
+        )
+        asyncio.ensure_future(event_reader.run())
+        await asyncio.sleep(0.05)
+
+        # BTN_A is aliased to primary_hash -> remapped to j
+        # BTN_B is unmapped -> forwarded to self.forward_uinput (via self.source_hash)
+        self.gamepad_source.push_events(
+            [
+                InputEvent.key(BTN_A, 1),
+                InputEvent.key(BTN_A, 0),
+                InputEvent.key(BTN_B, 1),
+                InputEvent.key(BTN_B, 0),
+            ]
+        )
+        await asyncio.sleep(0.1)
+
+        kbd_uinput = self.global_uinputs.get_uinput("keyboard")
+        self.assertEqual(
+            kbd_uinput.write_history,
+            [(EV_KEY, code_j, 1), (EV_KEY, code_j, 0)],
+        )
+        self.assertEqual(
+            self.forward_uinput.write_history,
+            [(EV_KEY, BTN_B, 1), (EV_KEY, BTN_B, 0)],
+        )

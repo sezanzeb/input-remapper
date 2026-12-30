@@ -265,6 +265,52 @@ class Injector(multiprocessing.Process):
         logger.error(f"Could not find input for {input_config}")
         return None
 
+    def _find_sibling_devices(
+        self,
+        primary_device: evdev.InputDevice,
+        input_config: InputConfig,
+    ) -> list[evdev.InputDevice]:
+        """Find sibling interfaces in the same group that share a keyboard keycode.
+
+        Multi-interface NKRO keyboards split simultaneous keystrokes across multiple
+        evdev nodes (e.g. a primary 6KRO boot interface and a secondary NKRO overflow
+        interface). Unlike mouse/gamepad buttons (>= BTN_MISC), overlapping standard
+        keyboard keys (< BTN_MISC) within one hardware group belong to the same
+        logical keyboard and must all be grabbed.
+        """
+        if (
+            input_config.type != evdev.ecodes.EV_KEY
+            or input_config.code >= evdev.ecodes.BTN_MISC
+        ):
+            return []
+
+        return [
+            device
+            for device in self._devices
+            if device.path != primary_device.path
+            and input_config.code
+            in device.capabilities(absinfo=False).get(evdev.ecodes.EV_KEY, [])
+        ]
+
+    def _build_origin_aliases(
+        self, sources: dict[DeviceHash, evdev.InputDevice]
+    ) -> dict[DeviceHash, dict[tuple[int, int], DeviceHash]]:
+        """Map (type, code) on sibling interfaces to the preset's origin_hash."""
+        aliases: dict[DeviceHash, dict[tuple[int, int], DeviceHash]] = defaultdict(dict)
+        for mapping in self.preset.get_mappings():
+            for input_config in mapping.input_combination:
+                primary = self._find_input_device(input_config)
+                if not primary:
+                    continue
+
+                primary_hash = get_device_hash(primary)
+                for sibling in self._find_sibling_devices(primary, input_config):
+                    sibling_hash = get_device_hash(sibling)
+                    if sibling_hash in sources:
+                        aliases[sibling_hash][input_config.type_and_code] = primary_hash
+
+        return aliases
+
     def _grab_devices(self) -> dict[DeviceHash, evdev.InputDevice]:
         """Grab all InputDevices that match a mappings' origin_hash."""
         # use a dict because the InputDevice is not directly hashable
@@ -283,6 +329,8 @@ class Injector(multiprocessing.Process):
                 # self._update_preset already did that.
                 continue
             needed_devices[device.path] = device
+            for sibling in self._find_sibling_devices(device, input_config):
+                needed_devices[sibling.path] = sibling
 
         grabbed_devices = {}
         for device in needed_devices.values():
@@ -474,12 +522,15 @@ class Injector(multiprocessing.Process):
         numlock_state = is_numlock_on()
         coroutines = []
 
+        origin_aliases = self._build_origin_aliases(sources)
+
         for device_hash in sources:
             # actually doing things
             event_reader = EventReader(
                 self.context,
                 sources[device_hash],
                 self._stop_event,
+                origin_aliases=origin_aliases.get(device_hash),
             )
             coroutines.append(event_reader.run())
             self._event_readers.append(event_reader)
