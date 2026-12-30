@@ -494,7 +494,7 @@ class DaemonController:
             return True
 
     def _is_logged_in_user(self, uid: int) -> bool:
-        """This raises FileNotFoundError on non-systemd systems!
+        """This raises FileNotFoundError on non-logind systems!
 
         This should fail for system users (like "syslog") and for users who are not
         logged in.
