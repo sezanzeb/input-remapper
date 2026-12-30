@@ -338,24 +338,30 @@ class DaemonController:
         config_dir
             This path contains config.json, xmodmap.json and the presets directory
         """
+        # 1. Check the caller is a user, and logged in
+        self._assert_is_logged_in_user(call_info)
+
+        # 2. Check the caller owns the config. Don't allow any arbitrary user to make
+        # input-remapper read the contents of other users files.
+        self._assert_config_dir_ownership(call_info, config_dir)
+
+        # 3. Check if the config is secure
         self._assert_config_dir_secure(config_dir)
 
+        # 4. Protect active users
         # Require permission to unload the previous config. This breaks autoload for
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
         # could easily be circumvented.
-        if self._is_config_owner_logged_in():
-            logger.debug("Current config owner is logged in")
+        if self._is_config_owner_logged_in(self.daemon.config_dir):
+            logger.error("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
             # may change the config_dir.
             # If they are logged out, this condition allows the next user who logs in
             # to automatically load their own presets without premission problems.
             self._assert_config_dir_ownership(call_info)
 
-        # It requires users to have permission for the new config. Don't allow any
-        # arbitrary user to make input-remapper read the contents of other users files.
-        self._assert_config_dir_ownership(call_info, config_dir)
-
+        # All permission checks passed
         self.daemon.set_config_dir(config_dir)
 
     def get_groups(self) -> str:
@@ -451,28 +457,54 @@ class DaemonController:
         sender = call_info["sender"]
         return SYSTEM_BUS.proxy.GetConnectionUnixUser(sender)
 
-    def _is_config_owner_logged_in(self) -> bool:
-        # if possible, check if the current input-remapper user is still logged in
-        if self.daemon.config_dir is None:
+    def _assert_is_logged_in_user(self, call_info: CallInfo) -> None:
+        uid = self._get_caller_uid(call_info)
+        try:
+            if not self._is_logged_in_user(uid):
+                logger.error(
+                    "Permission denied: communication attempt by non-user %s",
+                    str(uid),
+                )
+                raise PermissionError(PERMISSION_DENIED)
+        except FileNotFoundError:
+            logger.error("Could not check if user %d is logged in", uid)
+
+    def _is_config_owner_logged_in(self, path: str | None) -> bool:
+        """Check if the user who owns the config is still logged in."""
+        if path is None:
             return False
 
         try:
-            uid = os.stat(self.daemon.config_dir).st_uid
+            uid = os.stat(path).st_uid
         except FileNotFoundError:
+            logger.error('Config "%s" not found', path)
             return False
 
         try:
-            result = subprocess.run(
-                ["loginctl", "user-status", str(uid)],
-                stderr=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                check=False,
-            )
-            if result.returncode != 0:
-                return False
-        except FileNotFoundError:
-            # loginctl not present, not using systemd
-            pass
+            return self._is_logged_in_user(uid)
+        except FileExistsError:
+            logger.error("Could not check if user %d is logged in", uid)
+            # Assume the current config owner is still doing stuff, and prevent someone
+            # from loading a different one
+            return True
 
-        # by default assume the user is still active and needs protection
+    def _is_logged_in_user(self, uid: int) -> bool:
+        """This raises FileNotFoundError on non-systemd systems!
+
+        This should fail for system users (like "syslog") and for users who are not
+        logged in.
+        """
+        if uid == 0:
+            # root always
+            return True
+
+        result = subprocess.run(
+            ["loginctl", "user-status", str(uid)],
+            stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            check=False,
+        )
+        if result.returncode != 0:
+            return False
+
         return True
