@@ -236,7 +236,8 @@ class TestDaemonControllerPermissions(unittest.TestCase):
                 },
                 {
                     # only the parent directory
-                    self.new_config_dir: 0o664 | stat.S_IWOTH,
+                    self.new_config_dir: 0o664
+                    | stat.S_IWOTH,
                 },
             ),
             self.mock_caller_uid(1001),
@@ -260,7 +261,8 @@ class TestDaemonControllerPermissions(unittest.TestCase):
                 },
                 {
                     # only a specific preset json
-                    self.new_preset_path: 0o664 | stat.S_IWOTH,
+                    self.new_preset_path: 0o664
+                    | stat.S_IWOTH,
                 },
             ),
             self.mock_caller_uid(1001),
