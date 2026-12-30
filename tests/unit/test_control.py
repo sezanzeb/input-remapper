@@ -24,6 +24,7 @@ import os
 import time
 import unittest
 from unittest.mock import MagicMock, patch
+import subprocess
 
 from inputremapper.bin.input_remapper_control import InputRemapperControlBin
 from inputremapper.configs.global_config import GlobalConfig
@@ -35,13 +36,22 @@ from inputremapper.groups import groups
 from inputremapper.injection.global_uinputs import FrontendUInput, GlobalUInputs
 from inputremapper.injection.injector import InjectorState
 from inputremapper.injection.mapping_handlers.mapping_parser import MappingParser
+from inputremapper.user import UserUtils
 from tests.lib.logger import logger
 from tests.lib.test_setup import test_setup
 from tests.lib.tmp import tmp
 
 options = collections.namedtuple(
     "options",
-    ["command", "preset", "device", "list_devices", "key_names", "debug"],
+    [
+        "command",
+        "preset",
+        "device",
+        "list_devices",
+        "key_names",
+        "debug",
+        "version",
+    ],
 )
 
 
@@ -238,6 +248,36 @@ class TestControl(unittest.TestCase):
         self.assertTrue(
             daemon.autoload_history.may_autoload(groups_[1].key, presets[2])
         )
+
+    def test_skip_autoload_during_boot(self):
+        def run(command, *args, **kwargs):
+            result = MagicMock()
+            if "systemd-analyze" in command:
+                result.stdout.decode.return_value = ""
+
+            if "who" in command:
+                result.stdout.decode.return_value = ""
+
+            return result
+
+        with (
+            patch.object(InputRemapperControlBin, "communicate") as communicate_patch,
+            patch.object(subprocess, "run", side_effect=run),
+            patch.object(UserUtils, "user", "root"),
+        ):
+            InputRemapperControlBin.main(
+                options(
+                    command="autoload",
+                    preset=None,
+                    device=None,
+                    list_devices=False,
+                    key_names=False,
+                    debug=False,
+                    version=False,
+                )
+            )
+
+            communicate_patch.assert_not_called()
 
     def test_start_stop(self):
         group = groups.find(key="Foo Device 2")

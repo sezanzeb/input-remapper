@@ -107,7 +107,7 @@ class InputRemapperControlBin:
 
         boot_finished = input_remapper_control.boot_finished()
         is_root = UserUtils.user == "root"
-        is_autoload = options.command == Commands.AUTOLOAD
+        is_autoload = options.command == Commands.AUTOLOAD.value
         if is_autoload and not boot_finished and is_root:
             # this is probably happening during boot time and got
             # triggered by udev. There is no need to try to inject anything if the
@@ -115,7 +115,7 @@ class InputRemapperControlBin:
             # of confusing service logs. And also avoids potential for problems when
             # input-remapper-control stresses about evdev, dbus and multiprocessing
             # already while the system hasn't even booted completely.
-            logger.warning("Skipping autoload command without a logged in user")
+            logger.warning("Skipping autoload command during boot")
             return
 
         if options.command is not None:
