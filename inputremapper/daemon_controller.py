@@ -43,6 +43,7 @@ from inputremapper.configs.paths import PathUtils
 from inputremapper.daemon import Daemon
 from inputremapper.injection.injector import InjectorState
 from inputremapper.logging.logger import logger
+from inputremapper.session_monitor import SessionMonitor
 from inputremapper.user import UserUtils
 
 gi.require_version("GLib", "2.0")
@@ -177,13 +178,18 @@ class DaemonController:
 
     state_changed = dbus_signal()
 
-    def __init__(self, daemon: Daemon) -> None:
+    def __init__(
+        self,
+        daemon: Daemon,
+        session_monitor: SessionMonitor,
+    ) -> None:
         self.daemon = daemon
         self.daemon.set_dbus_signals(
             self.suspended_changed,
             self.groups_changed,
             self.state_changed,
         )
+        self.session_monitor = session_monitor
 
     @classmethod
     def connect(cls, fallback: bool = True) -> DaemonProxy | None:
@@ -281,6 +287,8 @@ class DaemonController:
 
     def run(self) -> None:
         """Start the daemons loop. Blocks until the daemon stops."""
+        self.session_monitor.initialize()
+
         loop = EventLoop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, loop.quit)
@@ -363,6 +371,7 @@ class DaemonController:
 
         # All permission checks passed
         self.daemon.set_config_dir(config_dir)
+        self.session_monitor.reset()
 
     def get_groups(self) -> str:
         return self.daemon.get_groups()
