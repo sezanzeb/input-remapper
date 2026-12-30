@@ -37,8 +37,13 @@ from inputremapper.daemon_controller import (
 from tests.lib.test_setup import test_setup
 
 
+def walk_paths(root: str) -> list[str]:
+    pattern = os.path.join(glob.escape(root), "**")
+    return [root, *glob.glob(pattern, include_hidden=True, recursive=True)]
+
+
 @test_setup
-class TestDaemonControllerPermissions(unittest.TestCase):
+class TestDaemonControllerPermissionsBase(unittest.TestCase):
     def setUp(self) -> None:
         self.daemon = unittest.mock.MagicMock()
 
@@ -106,25 +111,44 @@ class TestDaemonControllerPermissions(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=run):
             yield
 
-    def mock_stat_owners(
+    def mock_stat(
         self,
         owners: dict[str, int],
         modes: dict[str, int] | None = None,
     ):
+        """Set the path, and all its subdirectores and files, to the specified
+        owner and permissions."""
+
         def stat(path: str):
             assert path is not None
+
+            # owned by root by default
+            st_uid = 0
+            # -rw-rw-r-- by default
+            st_mode = 0o664
+
+            # Entries further down in the dicts overwrite previous entries
+
+            for a in owners or {}:
+                if a in path:
+                    st_uid = owners[a]
+
+            for a in modes or {}:
+                if a in path:
+                    st_mode = modes[a]
+
             return SimpleNamespace(
-                # owned by root by default
-                st_uid=owners.get(path, 0),
-                # -rw-rw-r-- by default
-                st_mode=(modes or {}).get(path, 0o664),
+                st_uid=st_uid,
+                st_mode=st_mode,
             )
 
         return patch("inputremapper.daemon.os.stat", side_effect=stat)
 
+
+class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
     def test_set_config_dir_allows_caller_who_owns_both_configs(self) -> None:
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1001,
@@ -142,7 +166,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_allows_a_second_call_to_set_config_dir(self) -> None:
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1001,
@@ -172,7 +196,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_set_config_dir_denies_caller_not_owning_current_config(self) -> None:
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1002,
@@ -191,7 +215,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_set_config_dir_denies_caller_not_owning_new_config(self) -> None:
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1002,
@@ -208,10 +232,30 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
         self.daemon.set_config_dir.assert_not_called()
 
+    def test_set_config_dir_denies_caller_not_owning_any_file(self) -> None:
+        with (
+            self.mock_stat(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1001,
+                    self.new_preset_path: 1002,
+                }
+            ),
+            self.mock_caller_uid(1001),
+            self.mock_logged_in_users([1001, 1002]),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
     def test_set_config_dir_allows_caller_if_no_config_set(self) -> None:
         self.daemon.config_dir = None
         with (
-            self.mock_stat_owners({self.new_config_dir: 1000}),
+            self.mock_stat({self.new_config_dir: 1000}),
             self.mock_caller_uid(1000),
             self.mock_logged_in_users([1000]),
         ):
@@ -224,7 +268,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_set_config_dir_works_on_non_systemd_systems(self) -> None:
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1000,
                     self.new_config_dir: 1000,
@@ -243,7 +287,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
     def test_set_config_dir_denies_caller_if_no_config_set(self) -> None:
         self.daemon.config_dir = None
         with (
-            self.mock_stat_owners({self.new_config_dir: 1000}),
+            self.mock_stat({self.new_config_dir: 1000}),
             self.mock_caller_uid(1000),
             self.mock_logged_in_users([]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
@@ -255,19 +299,14 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
         self.daemon.set_config_dir.assert_not_called()
 
-    def test_set_config_dir_denies_insecure_configs(self) -> None:
+    def test_set_config_dir_denies_insecure_parent_directories(self) -> None:
+        # only the parent directory
         # They may not be writable by others
+        self.daemon.config_dir = None
         with (
-            self.mock_stat_owners(
-                {
-                    self.current_config_dir: 1001,
-                    self.new_config_dir: 1001,
-                },
-                {
-                    # only the parent directory
-                    self.new_config_dir: 0o664
-                    | stat.S_IWOTH,
-                },
+            self.mock_stat(
+                {self.new_config_dir: 1001},
+                {self.new_config_dir: 0o664 | stat.S_IWOTH},
             ),
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
@@ -280,18 +319,17 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
         self.daemon.set_config_dir.assert_not_called()
 
-    def test_set_config_dir_denies_insecure_configs_2(self) -> None:
+    def test_set_config_dir_denies_insecure_configs(self) -> None:
         # They may not be writable by others
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1001,
                 },
                 {
                     # only a specific preset json
-                    self.new_preset_path: 0o664
-                    | stat.S_IWOTH,
+                    self.new_preset_path: 0o664 | stat.S_IWOTH,
                 },
             ),
             self.mock_caller_uid(1001),
@@ -308,7 +346,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
     def test_set_config_dir_allows_root(self) -> None:
         with (
             # despite the current and new config being owned by different users
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1002,
@@ -326,7 +364,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_set_config_dir_allows_other_users_after_logout(self) -> None:
         with (
-            self.mock_stat_owners(
+            self.mock_stat(
                 {
                     self.current_config_dir: 1001,
                     self.new_config_dir: 1002,
@@ -344,7 +382,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_start_injecting_denies_non_owner(self) -> None:
         with (
-            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
@@ -359,7 +397,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_autoload_single_denies_non_owner(self) -> None:
         with (
-            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1001, 1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
@@ -373,7 +411,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_autoload_denies_non_owner(self) -> None:
         with (
-            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1001, 1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
@@ -386,7 +424,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
         self.daemon.start_injecting.return_value = True
 
         with (
-            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
         ):
@@ -404,7 +442,7 @@ class TestDaemonControllerPermissions(unittest.TestCase):
 
     def test_stopping_always_works(self) -> None:
         with (
-            self.mock_stat_owners({self.current_config_dir: 1001}),
+            self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([]),
         ):
@@ -413,6 +451,97 @@ class TestDaemonControllerPermissions(unittest.TestCase):
             self.daemon_controller.quit()
 
         self.daemon.start_injecting.assert_not_called()
+
+
+class TestSymlinks(TestDaemonControllerPermissionsBase):
+    def setUp(self) -> None:
+        self.clear()
+        super().setUp()
+
+        # A directory, to which a symlink leads
+        # "Source"
+        self.directory_outside_config = "/tmp/input-remapper-test-symlink-source"
+
+        # This is in the users config directory. cd into this to end up at the source
+        # "Destination"
+        self.symlink_in_config_dir = self.new_config_dir + "/symlink-destination"
+
+    def tearDown(self) -> None:
+        self.clear()
+
+    def clear(self) -> None:
+        try:
+            shutil.rmtree(self.directory_outside_config)
+        except Exception:
+            pass
+        try:
+            shutil.rmtree(self.symlink_in_config_dir)
+        except Exception:
+            pass
+        try:
+            os.unlink(self.directory_outside_config)
+        except Exception:
+            pass
+        try:
+            os.unlink(self.symlink_in_config_dir)
+        except Exception:
+            pass
+
+    def test_set_config_dir_denies_insecure_symlinks_1(self) -> None:
+        # only the parent directory
+        # They may not be writable by others
+        self.daemon.config_dir = None
+
+        os.makedirs(self.directory_outside_config, exist_ok=True)
+        os.symlink(self.directory_outside_config, self.symlink_in_config_dir)
+
+        with (
+            self.mock_stat(
+                {self.new_config_dir: 1001},
+                {self.symlink_in_config_dir: 0o664 | stat.S_IWOTH},
+            ),
+            self.mock_caller_uid(1001),
+            self.mock_logged_in_users([1001]),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_denies_insecure_symlinks_2(self) -> None:
+        # This test should fail if followlinks=False in _assert_config_dir_secure
+
+        # only the parent directory
+        # They may not be writable by others
+        self.daemon.config_dir = None
+
+        os.makedirs(self.directory_outside_config, exist_ok=True)
+        malicious = os.path.join(self.directory_outside_config, "malicious.json")
+        with open(malicious, "w") as f:
+            f.write("{}")
+
+        os.symlink(self.directory_outside_config, self.symlink_in_config_dir)
+
+        with (
+            self.mock_stat(
+                {self.new_config_dir: 1001},
+                # Match the filename, os.walk does not use the "source"
+                # (the path outside the config dir) as root when walking.
+                {"malicious.json": 0o664 | stat.S_IWOTH},
+            ),
+            self.mock_caller_uid(1001),
+            self.mock_logged_in_users([1001]),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
 
 
 if __name__ == "__main__":
