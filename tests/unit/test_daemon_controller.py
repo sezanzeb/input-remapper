@@ -95,6 +95,17 @@ class TestDaemonControllerPermissions(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=run):
             yield
 
+    @contextmanager
+    def mock_non_systemd(self):
+        def run(command, *args, **kwargs):
+            binary, argument, uid = command
+            # Need to adjust mock of more subprocess.run calls are made
+            assert binary == "loginctl"
+            raise FileNotFoundError
+
+        with patch.object(subprocess, "run", side_effect=run):
+            yield
+
     def mock_stat_owners(
         self,
         owners: dict[str, int],
@@ -203,6 +214,24 @@ class TestDaemonControllerPermissions(unittest.TestCase):
             self.mock_stat_owners({self.new_config_dir: 1000}),
             self.mock_caller_uid(1000),
             self.mock_logged_in_users([1000]),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_called_once()
+
+    def test_set_config_dir_works_on_non_systemd_systems(self) -> None:
+        with (
+            self.mock_stat_owners(
+                {
+                    self.current_config_dir: 1000,
+                    self.new_config_dir: 1000,
+                }
+            ),
+            self.mock_caller_uid(1000),
+            self.mock_non_systemd(),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
