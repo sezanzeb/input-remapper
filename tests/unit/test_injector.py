@@ -32,6 +32,12 @@ from evdev.ecodes import (
     EV_REL,
     KEY_A,
     REL_HWHEEL,
+    KEY_LEFTALT,
+    KEY_RIGHTALT,
+    KEY_LEFTCTRL,
+    KEY_RIGHTCTRL,
+    KEY_LEFTSHIFT,
+    KEY_RIGHTSHIFT,
 )
 
 from inputremapper.configs.input_config import InputCombination, InputConfig
@@ -466,8 +472,24 @@ class TestInjector(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.injector.get_state(), InjectorState.STARTING)
 
         uinput_write_history_pipe[0].poll(timeout=1)
+        time.sleep(EVENT_READ_TIMEOUT * 20)
         self.assertEqual(self.injector.get_state(), InjectorState.RUNNING)
-        time.sleep(EVENT_READ_TIMEOUT * 10)
+
+        history = read_write_history_pipe()
+        # Depending on self.make_it_fail the history is a bit longer
+        self.assertEqual(
+            set(history),
+            set(
+                [
+                    (1, KEY_LEFTALT, 0),
+                    (1, KEY_RIGHTALT, 0),
+                    (1, KEY_LEFTCTRL, 0),
+                    (1, KEY_RIGHTCTRL, 0),
+                    (1, KEY_LEFTSHIFT, 0),
+                    (1, KEY_RIGHTSHIFT, 0),
+                ]
+            ),
+        )
 
         push_events(
             fixtures.foo_device_2_keyboard,

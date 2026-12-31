@@ -323,7 +323,10 @@ class Injector(multiprocessing.Process):
         error = None
         for attempt in range(10):
             try:
+                # If it was previously grabbed, also repeat writing the releases.
+                # If a devie is grabbed, writing events into it doesnt do anything.
                 self._ensure_modifiers_released(device)
+
                 device.grab()
                 logger.debug("Grab %s", device.path)
                 return device
