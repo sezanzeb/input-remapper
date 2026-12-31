@@ -75,7 +75,6 @@ class EventReader:
         self._source = source
         self.context = context
         self.stop_event = stop_event
-        self.pressed_forwarded_keys = set()
 
     def stop(self) -> None:
         """Stop the reader."""
@@ -166,27 +165,6 @@ class EventReader:
         logger.write(event, forward_to)
         forward_to.write(*event.event_tuple)
 
-        if event.type == evdev.ecodes.EV_KEY:
-            tuple_ = (event.type, event.code)
-            if event.value == 1:
-                self.pressed_forwarded_keys.add(tuple_)
-            elif tuple_ in self.pressed_forwarded_keys:
-                self.pressed_forwarded_keys.remove(tuple_)
-
-    def _reset_forwarded(self) -> None:
-        # TODO calling get_forward_uinput every time needed?
-        forward_to = self.context.get_forward_uinput(self._device_hash)
-        for type_, code in self.pressed_forwarded_keys:
-            logger.debug(
-                "Releasing %s",
-                evdev.ecodes.bytype[type_][code],
-            )
-            forward_to.write(type_, code, 0)
-
-        forward_to.syn()
-        # TODO this might not have been the issue
-        #  The issue might be that modifiers are held down while the injection resumes
-
     async def handle(self, event: InputEvent) -> None:
         if event.type == evdev.ecodes.EV_KEY and event.value == 2:
             # button-hold event. Environments (gnome, etc.) create them on
@@ -228,5 +206,4 @@ class EventReader:
                 traceback.print_exception(e)
 
         self.context.reset()
-        self._reset_forwarded()
         logger.info("read loop for %s stopped", self._source.path)
