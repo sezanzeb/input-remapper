@@ -20,6 +20,7 @@
 """If the session changes, suspend the injection."""
 
 from typing import TypedDict
+import subprocess
 
 from dasbus.connection import SystemMessageBus
 from gi.repository import GLib
@@ -68,46 +69,58 @@ class SessionMonitor:
     def reset(self, call_info) -> None:
         # Do this when a new (or initial) user takes over input-remapper
         previous_session_id = self.current_session_id
-        caller_session_id = self.get_session(call_info)
+        new_session_id = self.seat.ActiveSession[0] or None
 
         logger.info(
             "Resetting initial session from %s to %s",
             self.initial_session_id,
-            caller_session_id,
+            new_session_id,
         )
 
-        self.initial_session_id = caller_session_id
-        self.current_session_id = self.seat.ActiveSession[0] or None
+        self.initial_session_id = new_session_id
+        self.current_session_id = new_session_id
         # The controller resets suspension to False already
         self.was_suspended = self.daemon.is_suspended()
-
-    def is_session_set(self) -> bool:
-        """Return true if a user with an active session has ever been registered."""
-        return self.initial_session_id != None
 
     def is_session_original(self) -> bool:
         """Return true, if the same session as the initial session is active."""
         return self.current_session_id == self.initial_session_id
 
-    def get_session(self, call_info) -> str:
-        # TODO unreliable, may fail
-        sender = call_info["sender"]
-        pid = self.bus.proxy.GetConnectionUnixProcessID(sender)
+    def get_uid_of_current_session(self) -> int | None:
+        if self.current_session_id is None:
+            logger.debug("No sesssion set")
+            return None
 
-        logind = self.bus.get_proxy(
-            "org.freedesktop.login1",
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-        )
-        session_path = logind.GetSessionByPID(pid)
-
-        properties = self.bus.get_proxy(
-            "org.freedesktop.login1",
-            session_path,
-            "org.freedesktop.DBus.Properties",
-        )
-        session_id = properties.Get("org.freedesktop.login1.Session", "Id")
-        return session_id
+        try:
+            result = subprocess.check_output(
+                [
+                    "loginctl",
+                    "show-session",
+                    str(self.current_session_id),
+                    "--property=User",
+                    "--value",
+                ],
+                stderr=subprocess.DEVNULL,
+            ).decode()
+            uid = int(result)
+            logger.debug(
+                "Session %s belongs to user %s",
+                self.current_session_id,
+                uid,
+            )
+            return uid
+        except subprocess.CalledProcessError as e:
+            # session-id does not exist
+            logger.error(
+                "Does the session %s not exist? %s",
+                self.current_session_id,
+                str(e),
+            )
+            return None
+        except FileNotFoundError:
+            # Not using logind
+            logger.error("Command loginctl not found")
+            return None
 
     def _set_current_session(self, new_session_id: str) -> None:
         is_session_change = new_session_id != self.current_session_id

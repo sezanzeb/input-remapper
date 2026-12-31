@@ -311,8 +311,11 @@ class DaemonController:
     def start_injecting(
         self, group_key: str, preset_name: str, *, call_info: CallInfo
     ) -> bool:
-        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        # If the current config owner has a shell open, but a different session with
+        # a different user is currently active, reject the config owner and protect
+        # the active session.
+        self._assert_current_session_belongs_to_caller(call_info)
         return self.daemon.start_injecting(group_key, preset_name)
 
     def stop_all(self) -> None:
@@ -322,8 +325,8 @@ class DaemonController:
 
     @accepts_additional_arguments
     def set_suspended(self, suspended: bool, *, call_info: CallInfo) -> None:
-        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.set_suspended(suspended)
 
     @accepts_additional_arguments
@@ -353,17 +356,20 @@ class DaemonController:
             logger.debug('Redundant request to set the config to "%s"', config_dir)
             return
 
-        # 1. Check the caller is a user, and logged in
+        # Check the caller is a user, and logged in
         self._assert_is_logged_in_user(call_info)
 
-        # 2. Check the caller owns the config. Don't allow any arbitrary user to make
+        # Don't allow someone to screw up another users session
+        self._assert_current_session_belongs_to_caller(call_info)
+
+        # Check the caller owns the config. Don't allow any arbitrary user to make
         # input-remapper read the contents of other users files
         self._assert_path_ownership(config_dir, call_info)
 
-        # 3. Check if the config is secure
+        # Check if the config is secure
         self._assert_config_dir_secure(config_dir, call_info)
 
-        # 4. Protect active users
+        # Protect active users
         # Require permission to unload the previous config. This breaks autoload for
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
@@ -392,14 +398,14 @@ class DaemonController:
 
     @accepts_additional_arguments
     def autoload(self, *, call_info: CallInfo) -> None:
-        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.autoload()
 
     @accepts_additional_arguments
     def autoload_single(self, group_key: str, *, call_info: CallInfo) -> None:
-        self._assert_session_original()
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.autoload_single(group_key)
 
     def hello(self, out: str) -> str:
@@ -536,13 +542,10 @@ class DaemonController:
         )
         return result.returncode == 0
 
-    def _assert_session_original(self) -> None:
-        """Assert that the active session of the seat is still the same.
-
-        If another user is active in a different session, reject.
-        """
-        if self.session_monitor.is_session_original():
+    def _assert_current_session_belongs_to_caller(self, call_info: CallInfo) -> None:
+        session_uid = self.session_monitor.get_uid_of_current_session()
+        if session_uid is None:
+            # Cannot verify, don't break
             return
 
-        logger.error("Permission denied: wrong session")
-        raise PermissionError(f"{PERMISSION_DENIED}: wrong session")
+        self._assert_permission(session_uid, call_info)
