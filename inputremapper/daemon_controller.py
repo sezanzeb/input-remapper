@@ -312,10 +312,15 @@ class DaemonController:
         self, group_key: str, preset_name: str, *, call_info: CallInfo
     ) -> bool:
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+
         # If the current config owner has a shell open, but a different session with
         # a different user is currently active, reject the config owner and protect
         # the active session.
+        # If input-remapper-service has been idle, and then someone claims it and
+        # starts doing stuff, while another session is active, it would not be
+        # suspended. Therefore, add this check
         self._assert_current_session_belongs_to_caller(call_info)
+
         return self.daemon.start_injecting(group_key, preset_name)
 
     def stop_all(self) -> None:
@@ -326,6 +331,8 @@ class DaemonController:
     @accepts_additional_arguments
     def set_suspended(self, suspended: bool, *, call_info: CallInfo) -> None:
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        # Apart from the reasoning in start_injecting, definitely do not allow users to
+        # resume input-remapper, while some other session is active.
         self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.set_suspended(suspended)
 
@@ -387,7 +394,7 @@ class DaemonController:
 
         if previous_config_dir is None or os.stat(
             previous_config_dir
-        ).st_uid != _get_caller_uid(call_info):
+        ).st_uid != self._get_caller_uid(call_info):
             # user changed
             self.daemon.stop_all()
             self.daemon.set_suspended(False)

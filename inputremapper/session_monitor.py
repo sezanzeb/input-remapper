@@ -19,8 +19,8 @@
 
 """If the session changes, suspend the injection."""
 
-from typing import TypedDict
 import subprocess
+from typing import TypedDict
 
 from dasbus.connection import SystemMessageBus
 from gi.repository import GLib
@@ -68,7 +68,6 @@ class SessionMonitor:
 
     def reset(self, call_info) -> None:
         # Do this when a new (or initial) user takes over input-remapper
-        previous_session_id = self.current_session_id
         new_session_id = self.seat.ActiveSession[0] or None
 
         logger.info(

@@ -42,7 +42,6 @@ from inputremapper.injection.injector import Injector, InjectorState
 from inputremapper.injection.macros.macro import macro_variables
 from inputremapper.injection.mapping_handlers.mapping_parser import MappingParser
 from inputremapper.logging.logger import logger
-from inputremapper.user import UserUtils
 
 gi.require_version("GLib", "2.0")
 
