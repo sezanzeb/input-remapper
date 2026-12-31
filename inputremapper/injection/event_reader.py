@@ -24,7 +24,6 @@ import os
 import traceback
 from collections.abc import AsyncIterator
 from typing import Protocol
-import time
 
 import evdev
 

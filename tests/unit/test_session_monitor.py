@@ -32,8 +32,8 @@ class TestSessionMonitor(unittest.TestCase):
     def setUp(self) -> None:
         self.daemon = MagicMock()
         self.monitor = SessionMonitor(self.daemon)
-        self.monitor.initial_session_id = None
-        self.monitor.active_session_id = None
+        self.monitor.initial_session_uid = None
+        self.monitor.active_session_uid = None
         self.monitor.was_suspended = False
 
     def set_active_session(self, session_id: str) -> None:
@@ -46,10 +46,16 @@ class TestSessionMonitor(unittest.TestCase):
         properties = MagicMock()
         self.monitor.bus.get_proxy.side_effect = [seat, properties]
 
-        with patch.object(LogindUtils, "is_installed", return_value=True):
+        with (
+            patch.object(LogindUtils, "is_installed", return_value=True),
+            patch(
+                "inputremapper.session_monitor.subprocess.check_output",
+                return_value=b"1003\n",
+            ) as check_output,
+        ):
             self.monitor.initialize()
 
-        self.assertEqual(self.monitor.active_session_id, "3")
+        self.assertEqual(self.monitor.active_session_uid, 1003)
         properties.PropertiesChanged.connect.assert_called_once_with(
             self.monitor._on_properties_changed
         )
@@ -62,30 +68,36 @@ class TestSessionMonitor(unittest.TestCase):
             self.monitor.initialize()
 
         self.monitor.bus.get_proxy.assert_not_called()
-        self.assertIsNone(self.monitor.active_session_id)
+        self.assertIsNone(self.monitor.active_session_uid)
 
     def test_reset_records_active_session_and_existing_suspend_state(self) -> None:
         self.monitor.seat = MagicMock()
         self.set_active_session("7")
         self.daemon.is_suspended.return_value = True
 
-        with patch.object(LogindUtils, "is_installed", return_value=True):
+        with (
+            patch.object(LogindUtils, "is_installed", return_value=True),
+            patch(
+                "inputremapper.session_monitor.subprocess.check_output",
+                return_value=b"1007\n",
+            ) as check_output,
+        ):
             self.monitor.reset()
 
-        self.assertEqual(self.monitor.initial_session_id, "7")
-        self.assertEqual(self.monitor.active_session_id, "7")
+        self.assertEqual(self.monitor.initial_session_uid, 1007)
+        self.assertEqual(self.monitor.active_session_uid, 1007)
         self.assertTrue(self.monitor.was_suspended)
 
     def test_reset_is_noop_without_logind(self) -> None:
         self.monitor.seat = MagicMock()
-        self.monitor.initial_session_id = "3"
-        self.monitor.active_session_id = "4"
+        self.monitor.initial_session_uid = 1003
+        self.monitor.active_session_uid = 1004
 
         with patch.object(LogindUtils, "is_installed", return_value=False):
             self.monitor.reset()
 
-        self.assertEqual(self.monitor.initial_session_id, "3")
-        self.assertEqual(self.monitor.active_session_id, "4")
+        self.assertEqual(self.monitor.initial_session_uid, 1003)
+        self.assertEqual(self.monitor.active_session_uid, 1004)
         self.daemon.is_suspended.assert_not_called()
 
     def test_switching_sessions_suspends_and_restores_prior_state(self) -> None:
@@ -94,20 +106,20 @@ class TestSessionMonitor(unittest.TestCase):
         self.daemon.set_suspended.side_effect = lambda value: suspended.__setitem__(
             0, value
         )
-        self.monitor.initial_session_id = "3"
-        self.monitor.active_session_id = "3"
+        self.monitor.initial_session_uid = 1003
+        self.monitor.active_session_uid = 1003
 
-        self.monitor._set_current_session("4")
+        self.monitor._set_current_session_uid(1004)
 
         self.assertTrue(suspended[0])
         self.assertFalse(self.monitor.was_suspended)
         self.daemon.set_suspended.assert_called_once_with(True)
 
-        self.monitor._set_current_session("5")
+        self.monitor._set_current_session_uid(1005)
         self.assertFalse(self.monitor.was_suspended)
         self.daemon.set_suspended.assert_called_once_with(True)
 
-        self.monitor._set_current_session("3")
+        self.monitor._set_current_session_uid(1003)
         self.assertFalse(suspended[0])
         self.assertEqual(
             self.daemon.set_suspended.call_args_list,
@@ -120,13 +132,13 @@ class TestSessionMonitor(unittest.TestCase):
         self.daemon.set_suspended.side_effect = lambda value: suspended.__setitem__(
             0, value
         )
-        self.monitor.initial_session_id = "3"
-        self.monitor.active_session_id = "3"
+        self.monitor.initial_session_uid = 1003
+        self.monitor.active_session_uid = 1003
 
-        self.monitor._set_current_session("4")
+        self.monitor._set_current_session_uid(1004)
         self.assertTrue(suspended[0])
 
-        self.monitor._set_current_session("3")
+        self.monitor._set_current_session_uid(1003)
 
         self.assertTrue(suspended[0])
         self.assertEqual(
@@ -135,8 +147,8 @@ class TestSessionMonitor(unittest.TestCase):
         )
 
     def test_properties_changed_ignores_unrelated_changes(self) -> None:
-        self.monitor.initial_session_id = "3"
-        self.monitor.active_session_id = "3"
+        self.monitor.initial_session_uid = 1003
+        self.monitor.active_session_uid = 1003
 
         self.monitor._on_properties_changed(
             "org.freedesktop.login1.Session",
@@ -150,11 +162,11 @@ class TestSessionMonitor(unittest.TestCase):
         )
 
         self.daemon.set_suspended.assert_not_called()
-        self.assertEqual(self.monitor.active_session_id, "3")
+        self.assertEqual(self.monitor.active_session_uid, 1003)
 
     def test_empty_active_session_is_tracked_as_none(self) -> None:
-        self.monitor.initial_session_id = "3"
-        self.monitor.active_session_id = "3"
+        self.monitor.initial_session_uid = 1003
+        self.monitor.active_session_uid = 1003
         self.daemon.is_suspended.return_value = False
 
         self.monitor._on_properties_changed(
@@ -163,22 +175,22 @@ class TestSessionMonitor(unittest.TestCase):
             [],
         )
 
-        self.assertIsNone(self.monitor.active_session_id)
+        self.assertIsNone(self.monitor.active_session_uid)
         self.daemon.set_suspended.assert_called_once_with(True)
 
-    def test_get_uid_of_active_session_parses_loginctl_output(self) -> None:
-        self.monitor.active_session_id = "3"
+    # _get_uid_from_session_id
 
+    def test__get_uid_from_session_id_parses_loginctl_output(self) -> None:
         with (
             patch.object(LogindUtils, "is_installed", return_value=True),
             patch(
                 "inputremapper.session_monitor.subprocess.check_output",
-                return_value=b"1000\n",
+                return_value=b"1003\n",
             ) as check_output,
         ):
-            uid = self.monitor.get_uid_of_active_session()
+            uid = self.monitor._get_uid_from_session_id("3")
 
-        self.assertEqual(uid, 1000)
+        self.assertEqual(uid, 1003)
         check_output.assert_called_once_with(
             [
                 "loginctl",
@@ -190,23 +202,7 @@ class TestSessionMonitor(unittest.TestCase):
             stderr=subprocess.DEVNULL,
         )
 
-    def test_get_uid_returns_none_without_active_session_or_logind(self) -> None:
-        with patch.object(LogindUtils, "is_installed", return_value=False):
-            self.assertIsNone(self.monitor.get_uid_of_active_session())
-
-        with (
-            patch.object(LogindUtils, "is_installed", return_value=True),
-            patch(
-                "inputremapper.session_monitor.subprocess.check_output"
-            ) as check_output,
-        ):
-            self.assertIsNone(self.monitor.get_uid_of_active_session())
-
-        check_output.assert_not_called()
-
     def test_get_uid_returns_none_when_session_lookup_fails(self) -> None:
-        self.monitor.active_session_id = "missing"
-
         with (
             patch.object(LogindUtils, "is_installed", return_value=True),
             patch(
@@ -214,7 +210,7 @@ class TestSessionMonitor(unittest.TestCase):
                 side_effect=subprocess.CalledProcessError(1, "loginctl"),
             ),
         ):
-            self.assertIsNone(self.monitor.get_uid_of_active_session())
+            self.assertIsNone(self.monitor._get_uid_from_session_id("3"))
 
 
 if __name__ == "__main__":

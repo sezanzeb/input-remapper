@@ -124,7 +124,7 @@ class SessionMonitor:
         except subprocess.CalledProcessError as e:
             # session-id does not exist
             logger.error(
-                "Does the session %s not exist? %s",
+                "Does session %s not exist? %s",
                 session_id,
                 str(e),
             )
