@@ -19,13 +19,22 @@
 
 """If the session changes, suspend the injection."""
 
+from typing import TypedDict
+
 from dasbus.connection import SystemMessageBus
+from gi.repository import GLib
 
 from inputremapper.daemon import Daemon
 from inputremapper.logging.logger import logger
 
 
+class Changed(TypedDict):
+    ActiveSession: GLib.Variant
+
+
 class SessionMonitor:
+    """Part of the daemon controller, also helps to secure the dbus"""
+
     bus = SystemMessageBus()
     service = "org.freedesktop.login1"
     seat_path = "/org/freedesktop/login1/seat/seat0"
@@ -34,9 +43,9 @@ class SessionMonitor:
     seat = None
 
     # state
-    initial_session_id = -1
-    current_session_id = -1
-    suspension_state = False
+    initial_session_id: str | None = None
+    current_session_id: str | None = None
+    was_suspended = False
 
     def __init__(self, daemon: Daemon) -> None:
         self.daemon = daemon
@@ -56,44 +65,98 @@ class SessionMonitor:
         # Connect before reading the initial value
         properties.PropertiesChanged.connect(self._on_properties_changed)
 
-        self.reset()
+    def reset(self, call_info) -> None:
+        # Do this when a new (or initial) user takes over input-remapper
+        previous_session_id = self.current_session_id
+        caller_session_id = self.get_session(call_info)
 
-    def reset(self) -> None:
-        self.initial_session_id = self.seat.ActiveSession[0]
-        self.suspension_state = self.daemon.is_suspended()
+        logger.info(
+            "Resetting initial session from %s to %s",
+            self.initial_session_id,
+            caller_session_id,
+        )
 
-    # TODO don't allow to resume until session changed back
+        self.initial_session_id = caller_session_id
+        self.current_session_id = self.seat.ActiveSession[0] or None
+        # The controller resets suspension to False already
+        self.was_suspended = self.daemon.is_suspended()
+
+    def is_session_set(self) -> bool:
+        """Return true if a user with an active session has ever been registered."""
+        return self.initial_session_id != None
 
     def is_session_original(self) -> bool:
+        """Return true, if the same session as the initial session is active."""
         return self.current_session_id == self.initial_session_id
 
-    def _handle_session_change(self, active_session) -> None:
-        # TODO verify types
-        print("### active_session", active_session)
-        self.current_session_id = active_session[0]
+    def get_session(self, call_info) -> str:
+        # TODO unreliable, may fail
+        sender = call_info["sender"]
+        pid = self.bus.proxy.GetConnectionUnixProcessID(sender)
 
-        if self.initial_session_id != self.current_session_id:
+        logind = self.bus.get_proxy(
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+        )
+        session_path = logind.GetSessionByPID(pid)
+
+        properties = self.bus.get_proxy(
+            "org.freedesktop.login1",
+            session_path,
+            "org.freedesktop.DBus.Properties",
+        )
+        session_id = properties.Get("org.freedesktop.login1.Session", "Id")
+        return session_id
+
+    def _set_current_session(self, new_session_id: str) -> None:
+        is_session_change = new_session_id != self.current_session_id
+        is_return_to_initial_session = new_session_id == self.initial_session_id
+        was_initial_session = self.initial_session_id == self.current_session_id
+        previous_session_id = self.current_session_id
+        self.current_session_id = new_session_id
+
+        if not is_session_change:
+            logger.debug("Handler called, but session didn't change")
+            return
+
+        if self.initial_session_id is None:
+            logger.debug("Handler called, but no initial session is set")
+            return
+
+        if not is_return_to_initial_session and not was_initial_session:
+            # It is already suspended. Don't overwrite the was_suspended state,
+            # which would be always True then.
+            logger.info(
+                "Session changed from %s to %s",
+                previous_session_id,
+                new_session_id,
+            )
+            return
+
+        if not is_return_to_initial_session:
             # Do not affect the session of another user
             logger.info(
                 "Session changed from %s to %s, suspending",
-                self.initial_session_id,
-                self.current_session_id,
+                previous_session_id,
+                new_session_id,
             )
-            self.suspension_state = self.daemon.is_suspended()
+            self.was_suspended = self.daemon.is_suspended()
             self.daemon.set_suspended(True)
-        else:
+            return
+
+        if is_return_to_initial_session:
             # restore
             logger.info(
                 "Session restored from %s to %s, was suspended: %s",
-                self.initial_session_id,
-                self.current_session_id,
-                self.suspension_state,
+                previous_session_id,
+                new_session_id,
+                self.was_suspended,
             )
-            self.daemon.set_suspended(self.suspension_state)
+            self.daemon.set_suspended(self.was_suspended)
+            return
 
-    def _on_properties_changed(self, interface, changed: dict, _) -> None:
-        # TODO verify types
-        print("### interface", interface)
-        print("### changed", changed)
+    def _on_properties_changed(self, interface: str, changed: Changed, _) -> None:
         if interface == self.seat_interface and "ActiveSession" in changed:
-            self._handle_session_change(changed["ActiveSession"])
+            # the active session might be ""
+            self._set_current_session(changed["ActiveSession"][0] or None)

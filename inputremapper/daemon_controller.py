@@ -348,11 +348,16 @@ class DaemonController:
         config_dir
             This path contains config.json, xmodmap.json and the presets directory
         """
+        previous_config_dir = self.daemon.config_dir
+        if config_dir == previous_config_dir:
+            logger.debug('Redundant request to set the config to "%s"', config_dir)
+            return
+
         # 1. Check the caller is a user, and logged in
         self._assert_is_logged_in_user(call_info)
 
         # 2. Check the caller owns the config. Don't allow any arbitrary user to make
-        # input-remapper read the contents of other users files.
+        # input-remapper read the contents of other users files
         self._assert_path_ownership(config_dir, call_info)
 
         # 3. Check if the config is secure
@@ -363,17 +368,24 @@ class DaemonController:
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
         # could easily be circumvented.
-        if self._is_config_owner_logged_in(self.daemon.config_dir):
+        if self._is_config_owner_logged_in(previous_config_dir):
             logger.error("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
             # may change the config_dir.
             # If they are logged out, this condition allows the next user who logs in
             # to automatically load their own presets without premission problems.
-            self._assert_path_ownership(self.daemon.config_dir, call_info)
+            self._assert_path_ownership(previous_config_dir, call_info)
 
         # All permission checks passed
         self.daemon.set_config_dir(config_dir)
-        self.session_monitor.reset()
+
+        if previous_config_dir is None or os.stat(
+            previous_config_dir
+        ).st_uid != _get_caller_uid(call_info):
+            # user changed
+            self.daemon.stop_all()
+            self.daemon.set_suspended(False)
+            self.session_monitor.reset(call_info)
 
     def get_groups(self) -> str:
         return self.daemon.get_groups()
@@ -525,7 +537,10 @@ class DaemonController:
         return result.returncode == 0
 
     def _assert_session_original(self) -> None:
-        """Check that there is not currently another user working in a session."""
+        """Assert that the active session of the seat is still the same.
+
+        If another user is active in a different session, reject.
+        """
         if self.session_monitor.is_session_original():
             return
 

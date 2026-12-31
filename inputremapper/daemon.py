@@ -117,12 +117,6 @@ class Daemon:
 
         self.config_dir = None
 
-        if UserUtils.user != "root":
-            # If started via sudo, UserUtils.user is the actual user, and the config
-            # path is valid. If running as a systemd service, it is root, and the path
-            # invalid.
-            self.set_config_dir(PathUtils.get_config_path())
-
         # check privileges
         if os.getuid() != 0:
             logger.warning("The service usually needs elevated privileges")
@@ -270,6 +264,8 @@ class Daemon:
 
         Existing injections (possibly of the previous user) will be kept
         alive, call stop_all to stop them.
+
+        NEVER CALL THIS BY ANYONE OTHER THAN THE SECURE DAEMON CONTROLLER!
 
         Parameters
         ----------
