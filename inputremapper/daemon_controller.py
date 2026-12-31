@@ -373,7 +373,12 @@ class DaemonController:
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
         # could easily be circumvented.
-        if LogindUtils.is_installed() and self._is_owner_logged_in(previous_config_dir):
+        # fmt: off
+        if (
+            not LogindUtils.is_installed()
+            or self._is_owner_logged_in(previous_config_dir)
+        ):
+            # fmt: on
             logger.error("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
             # may change the config_dir.

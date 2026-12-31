@@ -18,6 +18,8 @@
 
 import shutil
 
+from inputremapper.logging import logger
+
 
 class LogindUtils:
     _logind_installed = None
@@ -28,4 +30,7 @@ class LogindUtils:
             return cls._logind_installed
 
         cls._logind_installed = shutil.which("loginctl") is not None
+        if not cls._logind_installed:
+            logger.warning("Logind is not installed. Logind helps with security")
+
         return cls._logind_installed
