@@ -53,7 +53,7 @@ class SessionMonitor:
         self.daemon = daemon
 
     def initialize(self) -> None:
-        if not LogindUtils.is_logind_installed():
+        if not LogindUtils.is_installed():
             return
 
         self.seat = self.bus.get_proxy(
@@ -74,7 +74,7 @@ class SessionMonitor:
 
     def reset(self) -> None:
         # Do this when a new (or initial) user takes over input-remapper
-        if not LogindUtils.is_logind_installed():
+        if not LogindUtils.is_installed():
             return
 
         new_session_id = self._get_up_to_date_active_session()
@@ -91,7 +91,7 @@ class SessionMonitor:
         self.was_suspended = self.daemon.is_suspended()
 
     def get_uid_of_active_session(self) -> int | None:
-        if not LogindUtils.is_logind_installed():
+        if not LogindUtils.is_installed():
             return None
 
         if self.active_session_id is None:
