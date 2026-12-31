@@ -375,9 +375,9 @@ class DaemonController:
             (not LogindUtils.is_installed() and previous_config_dir is not None)
             or self._is_owner_logged_in(previous_config_dir)
         ):
-            logger.error("Current config owner is logged in")
+            logger.debug("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
-                # may change the config_dir.
+            # may change the config_dir.
             # If they are logged out, this condition allows the next user who logs in
             # to automatically load their own presets without premission problems.
             self._assert_path_ownership(previous_config_dir, call_info)
@@ -389,6 +389,7 @@ class DaemonController:
             previous_config_dir is None
             or os.stat(previous_config_dir).st_uid != self._get_caller_uid(call_info)
         ):
+            logger.info("User changed")
             # user changed
             self.daemon.stop_all()
             self.daemon.set_suspended(False)
