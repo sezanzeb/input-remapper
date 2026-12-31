@@ -16,11 +16,53 @@
 # You should have received a copy of the GNU General Public License
 # along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
 
+from collections.abc import Container
 
 import evdev
-from evdev.ecodes import ABS_BRAKE, ABS_GAS, ABS_RZ, ABS_Z, EV_ABS
+from evdev.ecodes import (
+    ABS_BRAKE,
+    ABS_GAS,
+    ABS_RX,
+    ABS_RY,
+    ABS_RZ,
+    ABS_X,
+    ABS_Y,
+    ABS_Z,
+    EV_ABS,
+)
 
+from inputremapper.groups import DeviceType, classify
 from inputremapper.input_event import InputEvent
+
+
+def _is_analog_trigger(code: int, abs_codes: Container[int]) -> bool:
+    """Whether the axis is an analog trigger, which rests at its minimum value.
+
+    There are two common gamepad layouts:
+    - triggers on ABS_Z and ABS_RZ, right joystick on ABS_RX and ABS_RY
+    - triggers on ABS_BRAKE and ABS_GAS, right joystick on ABS_Z and ABS_RZ
+    """
+    if code in (ABS_GAS, ABS_BRAKE):
+        return True
+
+    if code in (ABS_Z, ABS_RZ):
+        # If the triggers are somewhere else, then this is the right joystick.
+        return not (ABS_GAS in abs_codes and ABS_BRAKE in abs_codes)
+
+    return False
+
+
+def is_joystick_axis(code: int, source: evdev.InputDevice) -> bool:
+    """Whether the axis belongs to a joystick, which rests in the middle."""
+    if classify(source) != DeviceType.GAMEPAD:
+        # Graphics tablets and touchpads use ABS_X and ABS_Y for positions.
+        return False
+
+    if code in (ABS_X, ABS_Y, ABS_RX, ABS_RY):
+        return True
+
+    abs_codes = source.capabilities(absinfo=False)[EV_ABS]
+    return code in (ABS_Z, ABS_RZ) and not _is_analog_trigger(code, abs_codes)
 
 
 # TODO: potentially cache this function { cache_key_from_args: previous_result }
@@ -50,7 +92,7 @@ def calculate_trigger_point(
             0,
         )
 
-    if event.code in [ABS_GAS, ABS_BRAKE, ABS_Z, ABS_RZ]:
+    if _is_analog_trigger(event.code, absinfo):
         trigger_offset = abs_max * analog_threshold / 100
         # For the L/R triggers, there is only one direction, and the resting
         # position is the same as the min_abs.

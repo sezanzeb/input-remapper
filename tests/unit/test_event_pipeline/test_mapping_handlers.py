@@ -22,13 +22,22 @@
 
 import asyncio
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import evdev
 from evdev.ecodes import (
+    ABS_BRAKE,
+    ABS_GAS,
+    ABS_HAT0X,
+    ABS_PRESSURE,
+    ABS_RZ,
     ABS_X,
+    ABS_Y,
+    ABS_Z,
+    BTN_A,
     BTN_LEFT,
     BTN_RIGHT,
+    BTN_STYLUS,
     EV_ABS,
     EV_KEY,
     EV_REL,
@@ -157,6 +166,60 @@ class TestAbsToBtnHandler(BaseTests, unittest.IsolatedAsyncioTestCase):
         self.handler.notify(InputEvent.abs(ABS_X, 192), source=source)
         self.assertEqual(pipe.send.call_count, 2)
         self.assertEqual(get_message()["pressed"], True)
+
+        # fully deflected into the other direction, which is a value of 0
+        self.handler.notify(InputEvent.abs(ABS_X, 0), source=source)
+        self.assertEqual(pipe.send.call_count, 3)
+        self.assertEqual(get_message()["pressed"], True)
+        self.assertEqual(get_message()["direction"], -1)
+
+    def test_recording_right_joystick_on_abs_z(self):
+        # The right joystick is on ABS_Z if the triggers are ABS_GAS and ABS_BRAKE.
+        fixture = fixtures.gamepad_abs_0_to_256
+        pipe = MagicMock()
+        ui_handler = ForwardToUIHandler(pipe)
+
+        with patch.dict(
+            fixture.capabilities, {EV_ABS: [ABS_X, ABS_Y, ABS_Z, ABS_GAS, ABS_BRAKE]}
+        ):
+            source = InputDevice(fixture.path)
+            for value, pressed, direction in (
+                (130, False, 1),  # resting
+                (256, True, 1),
+                (0, True, -1),
+            ):
+                ui_handler.notify(InputEvent.abs(ABS_Z, value), source=source)
+                message = pipe.send.call_args[0][0]["message"]
+                self.assertEqual(message["pressed"], pressed)
+                self.assertEqual(message["direction"], direction)
+
+    def test_other_axes_are_released_at_0(self):
+        # Those are not joysticks. They are released at 0, even though the range is 0 to
+        # 256.
+        fixture = fixtures.gamepad_abs_0_to_256
+        gamepad = [BTN_A]
+        tablet = [BTN_STYLUS]
+        for code, keys, abs_codes in (
+            (ABS_Z, gamepad, [ABS_X, ABS_Y, ABS_Z, ABS_RZ]),
+            # ABS_Z is only a joystick if both triggers are somewhere else
+            (ABS_Z, gamepad, [ABS_X, ABS_Y, ABS_Z, ABS_GAS]),
+            (ABS_GAS, gamepad, [ABS_X, ABS_Y, ABS_GAS, ABS_BRAKE]),
+            (ABS_HAT0X, gamepad, [ABS_X, ABS_Y, ABS_HAT0X]),
+            (ABS_PRESSURE, tablet, [ABS_X, ABS_Y, ABS_PRESSURE]),
+            (ABS_X, tablet, [ABS_X, ABS_Y, ABS_PRESSURE]),
+        ):
+            with (
+                self.subTest(code=code, keys=keys, abs_codes=abs_codes),
+                patch.dict(fixture.capabilities, {EV_KEY: keys, EV_ABS: abs_codes}),
+            ):
+                pipe = MagicMock()
+                ui_handler = ForwardToUIHandler(pipe)
+                source = InputDevice(fixture.path)
+                max_value = 1 if code == ABS_HAT0X else 256
+                for value, pressed in ((max_value, True), (0, False)):
+                    ui_handler.notify(InputEvent.abs(code, value), source=source)
+                    message = pipe.send.call_args[0][0]["message"]
+                    self.assertEqual(message["pressed"], pressed)
 
 
 @test_setup
