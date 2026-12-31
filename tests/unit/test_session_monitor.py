@@ -157,7 +157,7 @@ class TestSessionMonitor(unittest.TestCase):
         )
         self.monitor._on_properties_changed(
             self.monitor.seat_interface,
-            {"OtherProperty": "value"},
+            {"OtherProperty": "value"},  # type: ignore
             [],
         )
 

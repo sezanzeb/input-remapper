@@ -48,8 +48,8 @@ class SessionMonitor:
     seat = None
 
     # state
-    initial_session_uid: str | None = None
-    active_session_uid: str | None = None
+    initial_session_uid: int | None = None
+    active_session_uid: int | None = None
     was_suspended = False
 
     def __init__(self, daemon: Daemon) -> None:
