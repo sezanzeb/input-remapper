@@ -15,6 +15,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
+
 """Store which presets should be enabled for which device on login."""
 
 from __future__ import annotations

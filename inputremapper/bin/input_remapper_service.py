@@ -67,6 +67,7 @@ class InputRemapperServiceBin:
         daemon = Daemon(global_config, global_uinputs, mapping_parser)
 
         session_monitor = SessionMonitor(daemon)
+        session_monitor.initialize()
 
         daemon_controller = DaemonController(daemon, session_monitor)
         daemon_controller.publish()

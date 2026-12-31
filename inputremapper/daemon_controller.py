@@ -43,6 +43,7 @@ from inputremapper.configs.paths import PathUtils
 from inputremapper.daemon import Daemon
 from inputremapper.injection.injector import InjectorState
 from inputremapper.logging.logger import logger
+from inputremapper.logind import LogindUtils
 from inputremapper.session_monitor import SessionMonitor
 from inputremapper.user import UserUtils
 
@@ -372,7 +373,7 @@ class DaemonController:
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
         # could easily be circumvented.
-        if self._is_config_owner_logged_in(previous_config_dir):
+        if LogindUtils.is_installed() and self._is_owner_logged_in(previous_config_dir):
             logger.error("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
             # may change the config_dir.
@@ -389,7 +390,7 @@ class DaemonController:
             # user changed
             self.daemon.stop_all()
             self.daemon.set_suspended(False)
-            self.session_monitor.reset(call_info)
+            self.session_monitor.reset()
 
     def get_groups(self) -> str:
         return self.daemon.get_groups()
@@ -492,18 +493,18 @@ class DaemonController:
         return SYSTEM_BUS.proxy.GetConnectionUnixUser(sender)
 
     def _assert_is_logged_in_user(self, call_info: CallInfo) -> None:
-        uid = self._get_caller_uid(call_info)
-        try:
-            if not self._is_logged_in_user(uid):
-                logger.error(
-                    "Permission denied: communication attempt by non-user %s",
-                    str(uid),
-                )
-                raise PermissionError(PERMISSION_DENIED)
-        except FileNotFoundError:
-            logger.error("Could not check if user %d is logged in", uid)
+        if not LogindUtils.is_installed():
+            return
 
-    def _is_config_owner_logged_in(self, path: str | None) -> bool:
+        uid = self._get_caller_uid(call_info)
+        if not self._is_logged_in_user(uid):
+            logger.error(
+                "Permission denied: communication attempt by non-user %s",
+                str(uid),
+            )
+            raise PermissionError(PERMISSION_DENIED)
+
+    def _is_owner_logged_in(self, path: str | None) -> bool:
         """Check if the user who owns the config is still logged in."""
         if path is None:
             return False
@@ -514,16 +515,11 @@ class DaemonController:
             logger.error('Config "%s" not found', path)
             return False
 
-        try:
-            return self._is_logged_in_user(uid)
-        except FileNotFoundError:
-            logger.error("Could not check if user %d is logged in", uid)
-            # Assume the current config owner is still doing stuff, and prevent someone
-            # from loading a different one
-            return True
+        return self._is_logged_in_user(uid)
 
     def _is_logged_in_user(self, uid: int) -> bool:
-        """This raises FileNotFoundError on non-logind systems!
+        """This raises FileNotFoundError on non-logind systems! Handle depending on
+        the intended use case.
 
         This should fail for system users (like "syslog") and for users who are not
         logged in.
@@ -541,9 +537,11 @@ class DaemonController:
         return result.returncode == 0
 
     def _assert_current_session_belongs_to_caller(self, call_info: CallInfo) -> None:
+        if not LogindUtils.is_installed():
+            return
+
         session_uid = self.session_monitor.get_uid_of_active_session()
         if session_uid is None:
-            # Cannot verify, don't break input-remapper on all distros without logind
-            return
+            raise PermissionError(f"{PERMISSION_DENIED}: session user unknown")
 
         self._assert_permission(session_uid, call_info)

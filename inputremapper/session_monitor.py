@@ -27,6 +27,7 @@ from gi.repository import GLib
 
 from inputremapper.daemon import Daemon
 from inputremapper.logging.logger import logger
+from inputremapper.logind import LogindUtils
 
 
 class Changed(TypedDict):
@@ -41,6 +42,7 @@ class SessionMonitor:
     seat_path = "/org/freedesktop/login1/seat/seat0"
     seat_interface = "org.freedesktop.login1.Seat"
     properties_interface = "org.freedesktop.DBus.Properties"
+    seat = None
 
     # state
     initial_session_id: str | None = None
@@ -49,6 +51,11 @@ class SessionMonitor:
 
     def __init__(self, daemon: Daemon) -> None:
         self.daemon = daemon
+
+    def initialize(self) -> None:
+        if not LogindUtils.is_logind_installed():
+            return
+
         self.seat = self.bus.get_proxy(
             self.service,
             self.seat_path,
@@ -65,8 +72,11 @@ class SessionMonitor:
 
         self.active_session_id = self._get_up_to_date_active_session()
 
-    def reset(self, call_info) -> None:
+    def reset(self) -> None:
         # Do this when a new (or initial) user takes over input-remapper
+        if not LogindUtils.is_logind_installed():
+            return
+
         new_session_id = self._get_up_to_date_active_session()
 
         logger.info(
@@ -81,8 +91,10 @@ class SessionMonitor:
         self.was_suspended = self.daemon.is_suspended()
 
     def get_uid_of_active_session(self) -> int | None:
+        if not LogindUtils.is_logind_installed():
+            return None
+
         if self.active_session_id is None:
-            logger.debug("No sesssion set")
             return None
 
         try:
@@ -110,10 +122,6 @@ class SessionMonitor:
                 self.active_session_id,
                 str(e),
             )
-            return None
-        except FileNotFoundError:
-            # Not using logind
-            logger.error("Command loginctl not found")
             return None
 
     def _set_current_session(self, new_session_id: str) -> None:
