@@ -323,6 +323,7 @@ class Injector(multiprocessing.Process):
         error = None
         for attempt in range(10):
             try:
+                self._preemptive_release(device)
                 device.grab()
                 logger.debug("Grab %s", device.path)
                 return device
@@ -336,6 +337,18 @@ class Injector(multiprocessing.Process):
         logger.error("Cannot grab %s, it is possibly in use", device.path)
         logger.error(str(error))
         return None
+
+    def _preemptive_release(self, device: evdev.InputDevice) -> None:
+        # Prevent modifiers from hanging forever, when the device is grabbed from which
+        # they originate. This is especially problematic when switching ttys and the
+        # SessionMonitor resumes an injection, while ctrl and alt are still held down.
+        device.write(evdev.ecodes.EV_KEY, evdev.ecodes.KEY_LEFTALT, 0)
+        device.write(evdev.ecodes.EV_KEY, evdev.ecodes.KEY_LEFTCTRL, 0)
+        device.write(evdev.ecodes.EV_KEY, evdev.ecodes.KEY_LEFTSHIFT, 0)
+        device.write(evdev.ecodes.EV_KEY, evdev.ecodes.KEY_RIGHTALT, 0)
+        device.write(evdev.ecodes.EV_KEY, evdev.ecodes.KEY_RIGHTCTRL, 0)
+        device.write(evdev.ecodes.EV_KEY, evdev.ecodes.KEY_RIGHTSHIFT, 0)
+        device.syn()
 
     @staticmethod
     def _copy_capabilities(input_device: evdev.InputDevice) -> CapabilitiesDict:

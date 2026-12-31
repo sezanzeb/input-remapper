@@ -35,7 +35,10 @@ class Changed(TypedDict):
 
 
 class SessionMonitor:
-    """Part of the daemon controller, also helps to secure the dbus"""
+    """Part of the daemon controller, also helps to secure the dbus.
+
+    Suspends input-remapper when the session changes. Resumes it when it changes back.
+    """
 
     bus = SystemMessageBus()
     service = "org.freedesktop.login1"
@@ -45,8 +48,8 @@ class SessionMonitor:
     seat = None
 
     # state
-    initial_session_id: str | None = None
-    active_session_id: str | None = None
+    initial_session_uid: str | None = None
+    active_session_uid: str | None = None
     was_suspended = False
 
     def __init__(self, daemon: Daemon) -> None:
@@ -70,23 +73,23 @@ class SessionMonitor:
         # Connect before reading the initial value
         properties.PropertiesChanged.connect(self._on_properties_changed)
 
-        self.active_session_id = self._get_up_to_date_active_session()
+        self.active_session_uid = self._get_up_to_date_active_session_uid()
 
     def reset(self) -> None:
         # Do this when a new (or initial) user takes over input-remapper
         if not LogindUtils.is_installed():
             return
 
-        new_session_id = self._get_up_to_date_active_session()
+        new_session_uid = self._get_up_to_date_active_session_uid()
 
         logger.info(
             "Resetting initial session from %s to %s",
-            self.initial_session_id,
-            new_session_id,
+            self.initial_session_uid,
+            new_session_uid,
         )
 
-        self.initial_session_id = new_session_id
-        self.active_session_id = new_session_id
+        self.initial_session_uid = new_session_uid
+        self.active_session_uid = new_session_uid
         # The controller resets suspension to False already
         self.was_suspended = self.daemon.is_suspended()
 
@@ -94,7 +97,10 @@ class SessionMonitor:
         if not LogindUtils.is_installed():
             return None
 
-        if self.active_session_id is None:
+        return self.active_session_uid
+
+    def _get_uid_from_session_id(self, session_id: str) -> int | None:
+        if not LogindUtils.is_installed():
             return None
 
         try:
@@ -102,7 +108,7 @@ class SessionMonitor:
                 [
                     "loginctl",
                     "show-session",
-                    str(self.active_session_id),
+                    str(session_id),
                     "--property=User",
                     "--value",
                 ],
@@ -111,7 +117,7 @@ class SessionMonitor:
             uid = int(result)
             logger.debug(
                 "Session %s belongs to user %s",
-                self.active_session_id,
+                session_id,
                 uid,
             )
             return uid
@@ -119,53 +125,53 @@ class SessionMonitor:
             # session-id does not exist
             logger.error(
                 "Does the session %s not exist? %s",
-                self.active_session_id,
+                session_id,
                 str(e),
             )
             return None
 
-    def _set_current_session(self, new_session_id: str | None) -> None:
-        is_session_change = new_session_id != self.active_session_id
-        is_return_to_initial_session = new_session_id == self.initial_session_id
-        was_initial_session = self.initial_session_id == self.active_session_id
-        previous_session_id = self.active_session_id
-        self.active_session_id = new_session_id
+    def _set_current_session_uid(self, new_session_uid: int | None) -> None:
+        is_user_change = new_session_uid != self.active_session_uid
+        is_return_to_initial_user = new_session_uid == self.initial_session_uid
+        was_initial_session = self.initial_session_uid == self.active_session_uid
+        previous_session_uid = self.active_session_uid
+        self.active_session_uid = new_session_uid
 
-        if not is_session_change:
-            logger.debug("Handler called, but session didn't change")
+        if not is_user_change:
+            logger.debug("Handler called, but session user didn't change")
             return
 
-        if self.initial_session_id is None:
-            logger.debug("Handler called, but no initial session is set")
+        if self.initial_session_uid is None:
+            logger.debug("Handler called, but no initial session user is set")
             return
 
-        if not is_return_to_initial_session and not was_initial_session:
+        if not is_return_to_initial_user and not was_initial_session:
             # It is already suspended. Don't overwrite the was_suspended state,
             # which would be always True then.
             logger.info(
-                "Session changed from %s to %s",
-                previous_session_id,
-                new_session_id,
+                "Session user changed from %s to %s",
+                previous_session_uid,
+                new_session_uid,
             )
             return
 
-        if not is_return_to_initial_session:
+        if not is_return_to_initial_user:
             # Do not affect the session of another user
             logger.info(
-                "Session changed from %s to %s, suspending",
-                previous_session_id,
-                new_session_id,
+                "Session user changed from %s to %s, suspending",
+                previous_session_uid,
+                new_session_uid,
             )
             self.was_suspended = self.daemon.is_suspended()
             self.daemon.set_suspended(True)
             return
 
-        if is_return_to_initial_session:
+        if is_return_to_initial_user:
             # restore
             logger.info(
-                "Session restored from %s to %s, was suspended: %s",
-                previous_session_id,
-                new_session_id,
+                "Session user restored from %s to %s, was suspended: %s",
+                previous_session_uid,
+                new_session_uid,
                 self.was_suspended,
             )
             self.daemon.set_suspended(self.was_suspended)
@@ -175,9 +181,14 @@ class SessionMonitor:
         # Event based
         if interface == self.seat_interface and "ActiveSession" in changed:
             # the active session might be ""
-            self._set_current_session(str(changed["ActiveSession"][0]) or None)
+            session_id = str(changed["ActiveSession"][0])
+            uid = None
+            if session_id != "":
+                uid = self._get_uid_from_session_id(session_id)
 
-    def _get_up_to_date_active_session(self) -> str | None:
+            self._set_current_session_uid(uid)
+
+    def _get_up_to_date_active_session_uid(self) -> str | None:
         # Polling. Make a dbus request
         assert self.seat is not None
 
@@ -186,4 +197,4 @@ class SessionMonitor:
         if active_session == "":
             return None
 
-        return active_session
+        return self._get_uid_from_session_id(active_session)

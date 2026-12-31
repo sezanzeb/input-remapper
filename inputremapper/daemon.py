@@ -249,6 +249,7 @@ class Daemon:
             logger.info("Suspending all active remappings")
             for group_key, injector in list(self.injectors.items()):
                 self._suspend_injection(group_key, injector)
+            # TODO release all held down keys
         else:
             logger.info("Resuming all suspended remappings")
             to_resume = list(self.suspended_presets.items())

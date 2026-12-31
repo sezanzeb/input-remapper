@@ -109,7 +109,7 @@ class TestDaemonControllerPermissionsBase(unittest.TestCase):
             yield
 
     @contextmanager
-    def mock_active_session_uid(self, value: bool):
+    def mock_active_session_uid(self, value: int):
         with patch.object(
             self.session_monitor,
             "get_uid_of_active_session",
