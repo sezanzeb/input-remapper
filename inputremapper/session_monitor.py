@@ -188,7 +188,7 @@ class SessionMonitor:
 
             self._set_current_session_uid(uid)
 
-    def _get_up_to_date_active_session_uid(self) -> str | None:
+    def _get_up_to_date_active_session_uid(self) -> int | None:
         # Polling. Make a dbus request
         assert self.seat is not None
 

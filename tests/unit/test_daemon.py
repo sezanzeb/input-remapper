@@ -26,7 +26,20 @@ from unittest.mock import MagicMock, patch
 
 import evdev
 from evdev._ecodes import EV_ABS
-from evdev.ecodes import ABS_X, BTN_A, BTN_B, EV_KEY, KEY_A, KEY_B
+from evdev.ecodes import (
+    ABS_X,
+    BTN_A,
+    BTN_B,
+    EV_KEY,
+    KEY_A,
+    KEY_B,
+    KEY_LEFTALT,
+    KEY_RIGHTALT,
+    KEY_LEFTCTRL,
+    KEY_RIGHTCTRL,
+    KEY_LEFTSHIFT,
+    KEY_RIGHTSHIFT,
+)
 from gi.repository import GLib
 
 from inputremapper.configs.global_config import GlobalConfig
@@ -45,7 +58,11 @@ from tests.lib.cleanup import cleanup
 from tests.lib.fixtures import Fixture, fixtures
 from tests.lib.logger import logger
 from tests.lib.mapping_from_combination import mapping_from_combination
-from tests.lib.pipes import push_events, uinput_write_history_pipe
+from tests.lib.pipes import (
+    push_events,
+    uinput_write_history_pipe,
+    read_write_history_pipe,
+)
 from tests.lib.test_setup import is_service_running, test_setup
 from tests.lib.tmp import tmp
 
@@ -209,11 +226,10 @@ class TestDaemon(unittest.TestCase):
         self.assertEqual(self.daemon.get_state(group.key), InjectorState.STARTING)
         self.assertEqual(self.daemon.get_state(group2.key), InjectorState.UNKNOWN)
 
-        event = uinput_write_history_pipe[0].recv()
+        time.sleep(0.2)  # 0.03 is enough locally
+        events = read_write_history_pipe()
         self.assertEqual(self.daemon.get_state(group.key), InjectorState.RUNNING)
-        self.assertEqual(event.type, EV_KEY)
-        self.assertEqual(event.code, BTN_B)
-        self.assertEqual(event.value, 1)
+        self.assertIn((EV_KEY, BTN_B, 1), events)
 
         logger.info(f"stopping injector for {group.key}")
         self.daemon.stop_injecting(group.key)
@@ -246,11 +262,21 @@ class TestDaemon(unittest.TestCase):
 
         # the written key is a key-down event, not the original
         # event value of -1234
-        event = uinput_write_history_pipe[0].recv()
-
-        self.assertEqual(event.type, EV_KEY)
-        self.assertEqual(event.code, KEY_B)
-        self.assertEqual(event.value, 1)
+        events = read_write_history_pipe()
+        self.assertEqual(
+            set(events),
+            set(
+                [
+                    (1, KEY_LEFTALT, 0),
+                    (1, KEY_RIGHTALT, 0),
+                    (1, KEY_LEFTCTRL, 0),
+                    (1, KEY_RIGHTCTRL, 0),
+                    (1, KEY_LEFTSHIFT, 0),
+                    (1, KEY_RIGHTSHIFT, 0),
+                    (1, KEY_B, 1),
+                ]
+            ),
+        )
 
     def test_refresh_on_start(self):
         if os.path.exists(PathUtils.get_config_path("xmodmap.json")):
@@ -310,8 +336,21 @@ class TestDaemon(unittest.TestCase):
         time.sleep(0.1)
         self.assertTrue(uinput_write_history_pipe[0].poll())
 
-        event = uinput_write_history_pipe[0].recv()
-        self.assertEqual(event, (EV_KEY, KEY_A, 1))
+        events = read_write_history_pipe()
+        self.assertEqual(
+            set(events),
+            set(
+                [
+                    (1, KEY_LEFTALT, 0),
+                    (1, KEY_RIGHTALT, 0),
+                    (1, KEY_LEFTCTRL, 0),
+                    (1, KEY_RIGHTCTRL, 0),
+                    (1, KEY_LEFTSHIFT, 0),
+                    (1, KEY_RIGHTSHIFT, 0),
+                    (1, KEY_A, 1),
+                ]
+            ),
+        )
 
         self.daemon.stop_injecting(group_key)
         time.sleep(0.2)
@@ -401,10 +440,21 @@ class TestDaemon(unittest.TestCase):
         time.sleep(0.1)
         self.assertTrue(uinput_write_history_pipe[0].poll())
 
-        event = uinput_write_history_pipe[0].recv()
-        self.assertEqual(event.type, EV_KEY)
-        self.assertEqual(event.code, to_keycode)
-        self.assertEqual(event.value, 1)
+        events = read_write_history_pipe()
+        self.assertEqual(
+            set(events),
+            set(
+                [
+                    (1, KEY_LEFTALT, 0),
+                    (1, KEY_RIGHTALT, 0),
+                    (1, KEY_LEFTCTRL, 0),
+                    (1, KEY_RIGHTCTRL, 0),
+                    (1, KEY_LEFTSHIFT, 0),
+                    (1, KEY_RIGHTSHIFT, 0),
+                    (1, to_keycode, 1),
+                ]
+            ),
+        )
 
     def test_start_stop(self):
         group_key = "Qux/[Device]?"
