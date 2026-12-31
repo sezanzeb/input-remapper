@@ -41,17 +41,14 @@ class SessionMonitor:
     seat_path = "/org/freedesktop/login1/seat/seat0"
     seat_interface = "org.freedesktop.login1.Seat"
     properties_interface = "org.freedesktop.DBus.Properties"
-    seat = None
 
     # state
     initial_session_id: str | None = None
-    current_session_id: str | None = None
+    active_session_id: str | None = None
     was_suspended = False
 
     def __init__(self, daemon: Daemon) -> None:
         self.daemon = daemon
-
-    def initialize(self) -> None:
         self.seat = self.bus.get_proxy(
             self.service,
             self.seat_path,
@@ -66,9 +63,11 @@ class SessionMonitor:
         # Connect before reading the initial value
         properties.PropertiesChanged.connect(self._on_properties_changed)
 
+        self.active_session_id = self._get_up_to_date_active_session()
+
     def reset(self, call_info) -> None:
         # Do this when a new (or initial) user takes over input-remapper
-        new_session_id = self.seat.ActiveSession[0] or None
+        new_session_id = self._get_up_to_date_active_session()
 
         logger.info(
             "Resetting initial session from %s to %s",
@@ -77,16 +76,12 @@ class SessionMonitor:
         )
 
         self.initial_session_id = new_session_id
-        self.current_session_id = new_session_id
+        self.active_session_id = new_session_id
         # The controller resets suspension to False already
         self.was_suspended = self.daemon.is_suspended()
 
-    def is_session_original(self) -> bool:
-        """Return true, if the same session as the initial session is active."""
-        return self.current_session_id == self.initial_session_id
-
-    def get_uid_of_current_session(self) -> int | None:
-        if self.current_session_id is None:
+    def get_uid_of_active_session(self) -> int | None:
+        if self.active_session_id is None:
             logger.debug("No sesssion set")
             return None
 
@@ -95,7 +90,7 @@ class SessionMonitor:
                 [
                     "loginctl",
                     "show-session",
-                    str(self.current_session_id),
+                    str(self.active_session_id),
                     "--property=User",
                     "--value",
                 ],
@@ -104,7 +99,7 @@ class SessionMonitor:
             uid = int(result)
             logger.debug(
                 "Session %s belongs to user %s",
-                self.current_session_id,
+                self.active_session_id,
                 uid,
             )
             return uid
@@ -112,7 +107,7 @@ class SessionMonitor:
             # session-id does not exist
             logger.error(
                 "Does the session %s not exist? %s",
-                self.current_session_id,
+                self.active_session_id,
                 str(e),
             )
             return None
@@ -122,11 +117,11 @@ class SessionMonitor:
             return None
 
     def _set_current_session(self, new_session_id: str) -> None:
-        is_session_change = new_session_id != self.current_session_id
+        is_session_change = new_session_id != self.active_session_id
         is_return_to_initial_session = new_session_id == self.initial_session_id
-        was_initial_session = self.initial_session_id == self.current_session_id
-        previous_session_id = self.current_session_id
-        self.current_session_id = new_session_id
+        was_initial_session = self.initial_session_id == self.active_session_id
+        previous_session_id = self.active_session_id
+        self.active_session_id = new_session_id
 
         if not is_session_change:
             logger.debug("Handler called, but session didn't change")
@@ -169,6 +164,16 @@ class SessionMonitor:
             return
 
     def _on_properties_changed(self, interface: str, changed: Changed, _) -> None:
+        # Event based
         if interface == self.seat_interface and "ActiveSession" in changed:
             # the active session might be ""
-            self._set_current_session(changed["ActiveSession"][0] or None)
+            self._set_current_session(str(changed["ActiveSession"][0]) or None)
+
+    def _get_up_to_date_active_session(self) -> str | None:
+        # Polling. Make a dbus request
+        active_session = str(self.seat.ActiveSession[0])
+
+        if active_session == "":
+            return None
+
+        return active_session
