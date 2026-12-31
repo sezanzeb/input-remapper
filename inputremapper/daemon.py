@@ -400,8 +400,7 @@ class Daemon:
 
         if self.config_dir is None:
             logger.error(
-                "Request to start an injectoin before a user told the service about "
-                "their session using set_config_dir",
+                "Request to start an injection before a user called set_config_dir",
             )
             return False
 

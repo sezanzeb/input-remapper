@@ -33,6 +33,7 @@ from inputremapper.daemon_controller import (
     PERMISSION_DENIED,
     SYSTEM_BUS,
 )
+from inputremapper.logind import LogindUtils
 
 from tests.lib.test_setup import test_setup
 
@@ -103,14 +104,17 @@ class TestDaemonControllerPermissionsBase(unittest.TestCase):
             yield
 
     @contextmanager
-    def mock_non_systemd(self):
-        def run(command, *args, **kwargs):
-            binary, argument, uid = command
-            # Need to adjust mock of more subprocess.run calls are made
-            assert binary == "loginctl"
-            raise FileNotFoundError
+    def mock_logind_installed(self, value: bool):
+        with patch.object(LogindUtils, "is_installed", return_value=value):
+            yield
 
-        with patch.object(subprocess, "run", side_effect=run):
+    @contextmanager
+    def mock_active_session_uid(self, value: bool):
+        with patch.object(
+            self.session_monitor,
+            "get_uid_of_active_session",
+            return_value=value,
+        ):
             yield
 
     def mock_stat(
@@ -160,6 +164,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             ),
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -169,6 +174,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
         self.daemon.set_config_dir.assert_called_once_with(self.new_config_dir)
 
     def test_allows_a_second_call_to_set_config_dir(self) -> None:
+        # To refresh a config
         with (
             self.mock_stat(
                 {
@@ -178,6 +184,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             ),
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -198,7 +205,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             call(self.new_config_dir),
         )
 
-    def test_set_config_dir_denies_caller_not_owning_current_config(self) -> None:
+    def test_set_config_dir_denies_caller_not_owning_current_config_1(self) -> None:
         with (
             self.mock_stat(
                 {
@@ -209,6 +216,26 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1002),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
             self.mock_logged_in_users([1001, 1002]),
+            self.mock_logind_installed(True),
+        ):
+            self.daemon_controller.set_config_dir(
+                self.new_config_dir,
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+
+    def test_set_config_dir_denies_caller_not_owning_current_config_2(self) -> None:
+        with (
+            self.mock_stat(
+                {
+                    self.current_config_dir: 1001,
+                    self.new_config_dir: 1002,
+                }
+            ),
+            self.mock_caller_uid(1002),
+            self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -228,6 +255,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001, 1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -248,6 +276,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001, 1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -262,6 +291,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_stat({self.new_config_dir: 1000}),
             self.mock_caller_uid(1000),
             self.mock_logged_in_users([1000]),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -279,7 +309,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
                 }
             ),
             self.mock_caller_uid(1000),
-            self.mock_non_systemd(),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -288,13 +318,14 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
 
         self.daemon.set_config_dir.assert_called_once()
 
-    def test_set_config_dir_denies_caller_if_no_config_set(self) -> None:
+    def test_denies_caller_if_no_config_set_and_not_logged_in(self) -> None:
         self.daemon.config_dir = None
         with (
             self.mock_stat({self.new_config_dir: 1000}),
             self.mock_caller_uid(1000),
             self.mock_logged_in_users([]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(True),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -315,6 +346,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -340,6 +372,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -359,6 +392,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             ),
             self.mock_logged_in_users([1001, 1002]),
             self.mock_caller_uid(0),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -377,6 +411,8 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             ),
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1002]),
+            self.mock_logind_installed(True),
+            self.mock_active_session_uid(1002),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -391,6 +427,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.start_injecting(
                 "group-key",
@@ -406,6 +443,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1001, 1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.autoload_single(
                 "group-key",
@@ -420,6 +458,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([1001, 1002]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.autoload(call_info=self.call_info)
 
@@ -432,6 +471,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
+            self.mock_logind_installed(False),
         ):
             result = self.daemon_controller.start_injecting(
                 "group-key",
@@ -450,6 +490,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.mock_stat({self.current_config_dir: 1001}),
             self.mock_caller_uid(1002),
             self.mock_logged_in_users([]),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.stop_all()
             self.daemon_controller.stop_injecting("group-key")
@@ -487,6 +528,7 @@ class TestSymlinks(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.new_config_dir,
@@ -506,6 +548,7 @@ class TestSymlinks(TestDaemonControllerPermissionsBase):
             self.mock_caller_uid(1001),
             self.mock_logged_in_users([1001]),
             self.assertRaisesRegex(PermissionError, PERMISSION_DENIED),
+            self.mock_logind_installed(False),
         ):
             self.daemon_controller.set_config_dir(
                 self.symlink_in_config_dir,

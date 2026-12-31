@@ -124,7 +124,7 @@ class SessionMonitor:
             )
             return None
 
-    def _set_current_session(self, new_session_id: str) -> None:
+    def _set_current_session(self, new_session_id: str | None) -> None:
         is_session_change = new_session_id != self.active_session_id
         is_return_to_initial_session = new_session_id == self.initial_session_id
         was_initial_session = self.initial_session_id == self.active_session_id
@@ -179,6 +179,8 @@ class SessionMonitor:
 
     def _get_up_to_date_active_session(self) -> str | None:
         # Polling. Make a dbus request
+        assert self.seat is not None
+
         active_session = str(self.seat.ActiveSession[0])
 
         if active_session == "":

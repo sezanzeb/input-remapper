@@ -70,6 +70,7 @@ class TestDaemon(unittest.TestCase):
             self.global_uinputs,
             self.mapping_parser,
         )
+        self.daemon.config_dir = os.path.join(tmp, ".config", "input-remapper-2")
         self.session_monitor = MagicMock()
         self.daemon_controller = DaemonController(
             self.daemon,
