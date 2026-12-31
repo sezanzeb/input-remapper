@@ -350,10 +350,8 @@ class DaemonController:
         config_dir
             This path contains config.json, xmodmap.json and the presets directory
         """
+        # fmt: off
         previous_config_dir = self.daemon.config_dir
-        if config_dir == previous_config_dir:
-            logger.debug('Redundant request to set the config to "%s"', config_dir)
-            return
 
         # Check the caller is a user, and logged in
         self._assert_is_logged_in_user(call_info)
@@ -373,15 +371,13 @@ class DaemonController:
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
         # could easily be circumvented.
-        # fmt: off
         if (
-            not LogindUtils.is_installed()
+            (not LogindUtils.is_installed() and previous_config_dir is not None)
             or self._is_owner_logged_in(previous_config_dir)
         ):
-            # fmt: on
             logger.error("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
-            # may change the config_dir.
+                # may change the config_dir.
             # If they are logged out, this condition allows the next user who logs in
             # to automatically load their own presets without premission problems.
             self._assert_path_ownership(previous_config_dir, call_info)
@@ -389,13 +385,16 @@ class DaemonController:
         # All permission checks passed
         self.daemon.set_config_dir(config_dir)
 
-        if previous_config_dir is None or os.stat(
-            previous_config_dir
-        ).st_uid != self._get_caller_uid(call_info):
+        if (
+            previous_config_dir is None
+            or os.stat(previous_config_dir).st_uid != self._get_caller_uid(call_info)
+        ):
             # user changed
             self.daemon.stop_all()
             self.daemon.set_suspended(False)
             self.session_monitor.reset()
+
+        # fmt: on
 
     def get_groups(self) -> str:
         return self.daemon.get_groups()
@@ -455,7 +454,7 @@ class DaemonController:
             return
 
         if caller_uid != resource_owner_uid:
-            logger.error("Permission denied: %d != %d", caller_uid, resource_owner_uid)
+            logger.error("Permission denied: %d != %d", resource_owner_uid, caller_uid)
             raise PermissionError(PERMISSION_DENIED)
 
     def _assert_config_dir_secure(self, directory: str, call_info: CallInfo) -> None:
@@ -549,4 +548,8 @@ class DaemonController:
         if session_uid is None:
             raise PermissionError(f"{PERMISSION_DENIED}: session user unknown")
 
-        self._assert_permission(session_uid, call_info)
+        try:
+            self._assert_permission(session_uid, call_info)
+        except PermissionError:
+            logger.error("Permission denied for session")
+            raise
