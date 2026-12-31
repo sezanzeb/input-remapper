@@ -172,6 +172,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_called_once_with(self.new_config_dir)
+        self.daemon.stop_all.assert_not_called()
 
     def test_allows_a_second_call_to_set_config_dir(self) -> None:
         # To refresh a config
@@ -204,6 +205,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             self.daemon.set_config_dir.call_args_list[1],
             call(self.new_config_dir),
         )
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_denies_caller_not_owning_current_config_1(self) -> None:
         with (
@@ -224,6 +226,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_denies_caller_not_owning_current_config_2(self) -> None:
         with (
@@ -243,6 +246,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_denies_caller_not_owning_new_config(self) -> None:
         with (
@@ -263,6 +267,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_denies_caller_not_owning_any_file(self) -> None:
         with (
@@ -284,6 +289,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_allows_caller_if_no_config_set(self) -> None:
         self.daemon.config_dir = None
@@ -299,6 +305,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_called_once()
+        self.daemon.stop_all.assert_called()
 
     def test_set_config_dir_works_on_non_systemd_systems(self) -> None:
         with (
@@ -317,6 +324,8 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_called_once()
+        # same user, so not stopped
+        self.daemon.stop_all.assert_not_called()
 
     def test_denies_caller_if_no_config_set_and_not_logged_in(self) -> None:
         self.daemon.config_dir = None
@@ -333,6 +342,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_denies_insecure_parent_directories(self) -> None:
         # only the parent directory
@@ -354,6 +364,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_denies_insecure_configs(self) -> None:
         # They may not be writable by others
@@ -380,6 +391,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
 
     def test_set_config_dir_allows_root(self) -> None:
         with (
@@ -400,6 +412,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_called_once_with(self.new_config_dir)
+        self.daemon.stop_all.assert_called_once()
 
     def test_set_config_dir_allows_other_users_after_logout(self) -> None:
         with (
@@ -420,6 +433,7 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
             )
 
         self.daemon.set_config_dir.assert_called_once()
+        self.daemon.stop_all.assert_called_once()
 
     def test_start_injecting_denies_non_owner(self) -> None:
         with (
