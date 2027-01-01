@@ -18,8 +18,18 @@
 # along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
 
 import unittest
+from unittest.mock import patch
 
-from evdev.ecodes import ABS_X, ABS_Z, EV_ABS, EV_KEY
+from evdev.ecodes import (
+    ABS_BRAKE,
+    ABS_GAS,
+    ABS_RZ,
+    ABS_X,
+    ABS_Y,
+    ABS_Z,
+    EV_ABS,
+    EV_KEY,
+)
 
 from inputremapper.configs.input_config import InputCombination, InputConfig
 from inputremapper.configs.keyboard_layout import keyboard_layout
@@ -123,6 +133,68 @@ class TestAbsToBtn(EventPipelineTestBase):
                 (EV_KEY, a_code, 0),
             ],
         )
+
+    async def test_right_joystick_on_abs_z_and_abs_rz(self):
+        # Some gamepads have their triggers on ABS_GAS and ABS_BRAKE, and use ABS_Z and
+        # ABS_RZ for the right joystick, which rests in the middle.
+        fixture = fixtures.gamepad_abs_0_to_256
+        abs_codes = [ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE]
+        a_code = keyboard_layout.get("a")
+        b_code = keyboard_layout.get("b")
+
+        for code in (ABS_Z, ABS_RZ):
+            with (
+                self.subTest(code=code),
+                patch.dict(fixture.capabilities, {EV_ABS: abs_codes}),
+            ):
+                preset = Preset()
+                for threshold, symbol in ((30, "a"), (-30, "b")):
+                    preset.add(
+                        mapping_from_combination(
+                            InputCombination(
+                                [
+                                    InputConfig(
+                                        type=EV_ABS,
+                                        code=code,
+                                        analog_threshold=threshold,
+                                    )
+                                ]
+                            ),
+                            output_symbol=symbol,
+                        )
+                    )
+                event_reader = self.create_event_reader(preset, fixture)
+                keyboard_history = self.global_uinputs.get_uinput(
+                    "keyboard"
+                ).write_history
+                keyboard_history.clear()
+
+                # wiggling around the resting point doesn't do anything
+                await self.send_events(
+                    [InputEvent.abs(code, 127), InputEvent.abs(code, 130)],
+                    event_reader,
+                )
+                self.assertEqual(keyboard_history, [])
+
+                # both directions can be mapped
+                await self.send_events(
+                    [
+                        InputEvent.abs(code, 256),
+                        InputEvent.abs(code, 128),
+                        InputEvent.abs(code, 0),
+                        InputEvent.abs(code, 128),
+                    ],
+                    event_reader,
+                )
+                self.assertEqual(
+                    keyboard_history,
+                    [
+                        (EV_KEY, a_code, 1),
+                        (EV_KEY, a_code, 0),
+                        (EV_KEY, b_code, 1),
+                        (EV_KEY, b_code, 0),
+                    ],
+                )
 
     async def test_abs_trigger_threshold(self):
         """Test that different activation points for abs_to_btn work correctly."""

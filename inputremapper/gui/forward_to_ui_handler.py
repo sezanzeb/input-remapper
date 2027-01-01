@@ -43,7 +43,10 @@ from evdev.ecodes import EV_ABS
 from inputremapper.configs.input_config import (
     DEFAULT_ABS_ANALOG_THRESHOLD_MAGNITUDE,
 )
-from inputremapper.injection.mapping_handlers.abs_util import calculate_trigger_point
+from inputremapper.injection.mapping_handlers.abs_util import (
+    calculate_trigger_point,
+    is_joystick_axis,
+)
 from inputremapper.injection.mapping_handlers.mapping_handler import MappingHandler
 from inputremapper.input_event import InputEvent
 from inputremapper.ipc.pipe import Pipe
@@ -95,6 +98,10 @@ class ForwardToUIHandler(MappingHandler):
             # record both ABS_X and ABS_Y.
             if abs(event.value - mid_point) < threshold:
                 pressed = False
+            elif event.value == 0 and is_joystick_axis(event.code, source):
+                # A fully deflected joystick can have a value of 0, if its range is for
+                # example 0 to 255. Other axes, like ABS_PRESSURE, are released at 0.
+                pressed = True
 
             if event.value < mid_point:
                 direction = -1
