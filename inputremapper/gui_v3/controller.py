@@ -32,6 +32,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
+from dasbus.error import DBusError
+
 from inputremapper.configs.paths import PathUtils
 from inputremapper.gui_v3.document import Entry, InputRef, Profile, Workspace
 from inputremapper.gui_v3.recorder import RecorderError
@@ -80,7 +82,7 @@ class DaemonLike(Protocol):
 
     def get_state(self, group_key: str) -> str: ...
 
-    def get_running_preset(self, group_key: str) -> str: ...
+    def get_active_preset(self, group_key: str) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -215,7 +217,7 @@ class Controller:
         """The preset running on that group ("" if unknown), or None if none."""
         assert self.daemon is not None
         try:
-            name = self.daemon.get_running_preset(group_key)
+            name = self.daemon.get_active_preset(group_key)
         except Exception:  # older services don't have this method
             name = ""
         if name:
@@ -543,15 +545,24 @@ class Controller:
         # The service forgets which user it works for when it restarts, and then
         # refuses to start anything. Telling it again is cheap.
         base = Path(self.presets_dir or PathUtils.get_preset_path())
-        self.daemon.set_config_dir(str(base.parent))
+        try:
+            self.daemon.set_config_dir(str(base.parent))
 
-        # stop_all, not set_suspended: suspended injections would queue up.
-        self.daemon.stop_all()
-        failed = [
-            key
-            for key, preset in started.items()
-            if not self.daemon.start_injecting(key, preset)
-        ]
+            # stop_all, not set_suspended: suspended injections would queue up.
+            self.daemon.stop_all()
+            failed = [
+                key
+                for key, preset in started.items()
+                if not self.daemon.start_injecting(key, preset)
+            ]
+        except DBusError as error:
+            # For example "Permission denied", if another user's session is active
+            # or the config directory is not safe.
+            self.error = f"The input-remapper service refused: {error}"
+            self.message = ""
+            self._changed()
+            self.sync_running()
+            return
         if failed:
             self.error = (
                 "Could not start for: "

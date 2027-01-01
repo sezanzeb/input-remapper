@@ -35,7 +35,7 @@ from gi.repository import GLib, Gtk
 
 from inputremapper.bin.process_utils import ProcessUtils
 from inputremapper.configs.paths import PathUtils
-from inputremapper.daemon import Daemon
+from inputremapper.daemon_controller import DaemonController
 from inputremapper.groups import _Groups
 from inputremapper.gui.reader_service import ReaderService
 from inputremapper.gui_v3.controller import Controller
@@ -91,7 +91,7 @@ def main() -> None:
     logger.update_verbosity(options.debug)
     logger.log_info("input-remapper beta GUI")
 
-    daemon = Daemon.connect()
+    daemon = DaemonController.connect()
 
     # The pipes must be created by this (unprivileged) process before the reader
     # service starts, otherwise the service owns them and we can't read them.

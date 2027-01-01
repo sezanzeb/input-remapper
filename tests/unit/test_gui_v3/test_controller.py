@@ -21,6 +21,9 @@ import tempfile
 import unittest
 from dataclasses import dataclass, replace
 from pathlib import Path
+from unittest.mock import patch
+
+from dasbus.error import DBusError
 
 from inputremapper.gui_v3.controller import (
     RECORD_BLOCKED_MESSAGE,
@@ -67,7 +70,7 @@ class FakeDaemon:
         self.calls.append(("stop_all",))
         self.running = {}
 
-    def get_running_preset(self, group_key: str) -> str:
+    def get_active_preset(self, group_key: str) -> str:
         return self.running.get(group_key, "")
 
     def get_state(self, group_key: str) -> str:
@@ -77,8 +80,8 @@ class FakeDaemon:
 class OldDaemon(FakeDaemon):
     """A service that can say what runs, but not which preset."""
 
-    def get_running_preset(self, group_key: str) -> str:
-        raise AttributeError("DBus object has no attribute 'get_running_preset'")
+    def get_active_preset(self, group_key: str) -> str:
+        raise AttributeError("DBus object has no attribute 'get_active_preset'")
 
 
 class TestController(unittest.TestCase):
@@ -256,6 +259,19 @@ class TestController(unittest.TestCase):
         self.assertEqual(self.controller.selected_entry, bad)
         self.controller.dismiss_error()
         self.assertIsNone(self.controller.error)
+
+    def test_refusal_by_the_service_is_reported(self) -> None:
+        self._profile_with_entry()
+
+        def refuse(config_dir: str) -> None:
+            raise DBusError("Permission denied")
+
+        with patch.object(self.daemon, "set_config_dir", refuse):
+            self.controller.apply()
+
+        self.assertIn("Permission denied", self.controller.error or "")
+        self.assertEqual(self.daemon.calls, [])
+        self.assertIsNone(self.controller.active_profile)
 
     def test_failed_start_is_reported(self) -> None:
         self._profile_with_entry()
