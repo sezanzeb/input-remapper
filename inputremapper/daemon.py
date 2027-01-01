@@ -42,7 +42,6 @@ from inputremapper.injection.injector import Injector, InjectorState
 from inputremapper.injection.macros.macro import macro_variables
 from inputremapper.injection.mapping_handlers.mapping_parser import MappingParser
 from inputremapper.logging.logger import logger
-from inputremapper.user import UserUtils
 
 gi.require_version("GLib", "2.0")
 
@@ -116,12 +115,6 @@ class Daemon:
         self.suspended_presets: dict[str, str] = {}
 
         self.config_dir = None
-
-        if UserUtils.user != "root":
-            # If started via sudo, UserUtils.user is the actual user, and the config
-            # path is valid. If running as a systemd service, it is root, and the path
-            # invalid.
-            self.set_config_dir(PathUtils.get_config_path())
 
         # check privileges
         if os.getuid() != 0:
@@ -256,6 +249,7 @@ class Daemon:
             logger.info("Suspending all active remappings")
             for group_key, injector in list(self.injectors.items()):
                 self._suspend_injection(group_key, injector)
+            # TODO release all held down keys
         else:
             logger.info("Resuming all suspended remappings")
             to_resume = list(self.suspended_presets.items())
@@ -270,6 +264,8 @@ class Daemon:
 
         Existing injections (possibly of the previous user) will be kept
         alive, call stop_all to stop them.
+
+        NEVER CALL THIS BY ANYONE OTHER THAN THE SECURE DAEMON CONTROLLER!
 
         Parameters
         ----------
@@ -405,8 +401,7 @@ class Daemon:
 
         if self.config_dir is None:
             logger.error(
-                "Request to start an injectoin before a user told the service about "
-                "their session using set_config_dir",
+                "Request to start an injection before a user called set_config_dir",
             )
             return False
 

@@ -159,6 +159,7 @@ class EventReader:
 
     def forward(self, event: InputEvent) -> None:
         """Forward an event, which injects it unmodified."""
+        # TODO calling get_forward_uinput every time needed?
         forward_to = self.context.get_forward_uinput(self._device_hash)
         logger.write(event, forward_to)
         forward_to.write(*event.event_tuple)

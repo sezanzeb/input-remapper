@@ -55,6 +55,7 @@ class InputRemapperServiceBin:
         # import input-remapper stuff after setting the log verbosity
         from inputremapper.daemon import Daemon
         from inputremapper.daemon_controller import DaemonController
+        from inputremapper.session_monitor import SessionMonitor
 
         if not options.hide_info:
             logger.log_info("input-remapper-service")
@@ -65,6 +66,9 @@ class InputRemapperServiceBin:
 
         daemon = Daemon(global_config, global_uinputs, mapping_parser)
 
-        daemon_controller = DaemonController(daemon)
+        session_monitor = SessionMonitor(daemon)
+        session_monitor.initialize()
+
+        daemon_controller = DaemonController(daemon, session_monitor)
         daemon_controller.publish()
         daemon_controller.run()

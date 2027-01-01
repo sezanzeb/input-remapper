@@ -43,6 +43,8 @@ from inputremapper.configs.paths import PathUtils
 from inputremapper.daemon import Daemon
 from inputremapper.injection.injector import InjectorState
 from inputremapper.logging.logger import logger
+from inputremapper.logind import LogindUtils
+from inputremapper.session_monitor import SessionMonitor
 from inputremapper.user import UserUtils
 
 gi.require_version("GLib", "2.0")
@@ -100,6 +102,11 @@ class DaemonProxy(Protocol):  # pragma: no cover
     def hello(self, out: str) -> str: ...
 
     def quit(self) -> None: ...
+
+
+# TODO When calling over dbus, errors print with a stack trace, which I suppose is a
+#  dasbus feature? Some better dbus api error response would e cool. Maybe a json that
+#  can contain an error field. Is there any sort of convention?
 
 
 class DaemonController:
@@ -177,13 +184,18 @@ class DaemonController:
 
     state_changed = dbus_signal()
 
-    def __init__(self, daemon: Daemon) -> None:
+    def __init__(
+        self,
+        daemon: Daemon,
+        session_monitor: SessionMonitor,
+    ) -> None:
         self.daemon = daemon
         self.daemon.set_dbus_signals(
             self.suspended_changed,
             self.groups_changed,
             self.state_changed,
         )
+        self.session_monitor = session_monitor
 
     @classmethod
     def connect(cls, fallback: bool = True) -> DaemonProxy | None:
@@ -304,6 +316,7 @@ class DaemonController:
         self, group_key: str, preset_name: str, *, call_info: CallInfo
     ) -> bool:
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        self._assert_current_session_belongs_to_caller(call_info)
         return self.daemon.start_injecting(group_key, preset_name)
 
     def stop_all(self) -> None:
@@ -314,6 +327,10 @@ class DaemonController:
     @accepts_additional_arguments
     def set_suspended(self, suspended: bool, *, call_info: CallInfo) -> None:
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        # If the current config owner has a shell open, but a different session with
+        # a different user is currently active, reject the config owner and protect
+        # the active session.
+        self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.set_suspended(suspended)
 
     @accepts_additional_arguments
@@ -338,31 +355,52 @@ class DaemonController:
         config_dir
             This path contains config.json, xmodmap.json and the presets directory
         """
-        # 1. Check the caller is a user, and logged in
+        # fmt: off
+        previous_config_dir = self.daemon.config_dir
+
+        # Check the caller is a user, and logged in
         self._assert_is_logged_in_user(call_info)
 
-        # 2. Check the caller owns the config. Don't allow any arbitrary user to make
-        # input-remapper read the contents of other users files.
+        # Don't allow someone to screw up another users session
+        self._assert_current_session_belongs_to_caller(call_info)
+
+        # Check the caller owns the config. Don't allow any arbitrary user to make
+        # input-remapper read the contents of other users files
         self._assert_path_ownership(config_dir, call_info)
 
-        # 3. Check if the config is secure
+        # Check if the config is secure
         self._assert_config_dir_secure(config_dir, call_info)
 
-        # 4. Protect active users
+        # Protect active users
         # Require permission to unload the previous config. This breaks autoload for
         # the second user who logs in, though. If this permission is not checked, all
         # the other permission checks that rely on the ownership of the config file
         # could easily be circumvented.
-        if self._is_config_owner_logged_in(self.daemon.config_dir):
-            logger.error("Current config owner is logged in")
+        if (
+            (not LogindUtils.is_installed() and previous_config_dir is not None)
+            or self._is_owner_logged_in(previous_config_dir)
+        ):
+            logger.debug("Current config owner is logged in")
             # If the owner of the current config_dir is still logged in, only the owner
             # may change the config_dir.
             # If they are logged out, this condition allows the next user who logs in
             # to automatically load their own presets without premission problems.
-            self._assert_path_ownership(self.daemon.config_dir, call_info)
+            self._assert_path_ownership(previous_config_dir, call_info)
 
         # All permission checks passed
         self.daemon.set_config_dir(config_dir)
+
+        if (
+            previous_config_dir is None
+            or self._get_file_uid(previous_config_dir) != self._get_caller_uid(call_info)
+        ):
+            logger.info("User changed")
+            # user changed
+            self.daemon.stop_all()
+            self.daemon.set_suspended(False)
+            self.session_monitor.reset()
+
+        # fmt: on
 
     def get_groups(self) -> str:
         return self.daemon.get_groups()
@@ -370,11 +408,13 @@ class DaemonController:
     @accepts_additional_arguments
     def autoload(self, *, call_info: CallInfo) -> None:
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.autoload()
 
     @accepts_additional_arguments
     def autoload_single(self, group_key: str, *, call_info: CallInfo) -> None:
         self._assert_path_ownership(self.daemon.config_dir, call_info)
+        self._assert_current_session_belongs_to_caller(call_info)
         self.daemon.autoload_single(group_key)
 
     def hello(self, out: str) -> str:
@@ -399,10 +439,8 @@ class DaemonController:
             # No config dir set, first come first serve
             return
 
-        try:
-            config_owner_uid = os.stat(path).st_uid
-        except FileNotFoundError:
-            logger.debug('Config file "%s" not found', path)
+        config_owner_uid = self._get_file_uid(path)
+        if config_owner_uid is None:
             return
 
         try:
@@ -420,7 +458,7 @@ class DaemonController:
             return
 
         if caller_uid != resource_owner_uid:
-            logger.error("Permission denied: %d != %d", caller_uid, resource_owner_uid)
+            logger.error("Permission denied: %d != %d", resource_owner_uid, caller_uid)
             raise PermissionError(PERMISSION_DENIED)
 
     def _assert_config_dir_secure(self, directory: str, call_info: CallInfo) -> None:
@@ -463,38 +501,31 @@ class DaemonController:
         return SYSTEM_BUS.proxy.GetConnectionUnixUser(sender)
 
     def _assert_is_logged_in_user(self, call_info: CallInfo) -> None:
-        uid = self._get_caller_uid(call_info)
-        try:
-            if not self._is_logged_in_user(uid):
-                logger.error(
-                    "Permission denied: communication attempt by non-user %s",
-                    str(uid),
-                )
-                raise PermissionError(PERMISSION_DENIED)
-        except FileNotFoundError:
-            logger.error("Could not check if user %d is logged in", uid)
+        if not LogindUtils.is_installed():
+            return
 
-    def _is_config_owner_logged_in(self, path: str | None) -> bool:
+        uid = self._get_caller_uid(call_info)
+        if not self._is_logged_in_user(uid):
+            logger.error(
+                "Permission denied: communication attempt by non-user %s",
+                str(uid),
+            )
+            raise PermissionError(PERMISSION_DENIED)
+
+    def _is_owner_logged_in(self, path: str | None) -> bool:
         """Check if the user who owns the config is still logged in."""
         if path is None:
             return False
 
-        try:
-            uid = os.stat(path).st_uid
-        except FileNotFoundError:
-            logger.error('Config "%s" not found', path)
+        uid = self._get_file_uid(path)
+        if uid is None:
             return False
 
-        try:
-            return self._is_logged_in_user(uid)
-        except FileNotFoundError:
-            logger.error("Could not check if user %d is logged in", uid)
-            # Assume the current config owner is still doing stuff, and prevent someone
-            # from loading a different one
-            return True
+        return self._is_logged_in_user(uid)
 
     def _is_logged_in_user(self, uid: int) -> bool:
-        """This raises FileNotFoundError on non-logind systems!
+        """This raises FileNotFoundError on non-logind systems! Handle depending on
+        the intended use case.
 
         This should fail for system users (like "syslog") and for users who are not
         logged in.
@@ -510,3 +541,24 @@ class DaemonController:
             check=False,
         )
         return result.returncode == 0
+
+    def _assert_current_session_belongs_to_caller(self, call_info: CallInfo) -> None:
+        if not LogindUtils.is_installed():
+            return
+
+        session_uid = self.session_monitor.get_uid_of_active_session()
+        if session_uid is None:
+            raise PermissionError(f"{PERMISSION_DENIED}: session user unknown")
+
+        try:
+            self._assert_permission(session_uid, call_info)
+        except PermissionError:
+            logger.error("Permission denied for session")
+            raise
+
+    def _get_file_uid(self, path: str) -> int | None:
+        try:
+            return os.stat(path).st_uid
+        except FileNotFoundError:
+            logger.error('File "%s" not found', path)
+            return None

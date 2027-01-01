@@ -88,6 +88,13 @@ class InputRemapperControlBin:
 
     @staticmethod
     def main(options: Options) -> None:
+        if exit_status := os.environ.get("EXIT_STATUS"):
+            # Systemd ran input-remapper-control in ExecStop to ensure the daemon
+            # released the d-bus name. But if it already exited, copy the exit
+            # status to not overwrite the service exit status.
+            logger.info("Daemon already exited with status %s", exit_status)
+            sys.exit(int(exit_status))
+
         global_config = GlobalConfig()
         global_uinputs = GlobalUInputs(FrontendUInput)
         migrations = Migrations(global_uinputs)
@@ -163,7 +170,7 @@ class InputRemapperControlBin:
     ) -> None:
         """Commands that require a running daemon."""
         if self.daemon is None:
-            # probably broken tests
+            # could be broken tests
             logger.error("Daemon missing")
             sys.exit(5)
 

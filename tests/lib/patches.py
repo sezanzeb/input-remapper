@@ -54,7 +54,51 @@ def patch_paths():
     ]
 
 
-class InputDevice:
+uinputs = {}
+
+
+class UInputMock:
+    def __init__(
+        self, events=None, name="unnamed", phys="py-evdev-uinput", *args, **kwargs
+    ):
+        self.fd = 0
+        self.write_count = 0
+        self.device = InputDevice("justdoit")
+        self.name = name
+        self.events = events
+        self.phys = phys
+        self.write_history = []
+
+        uinputs[name] = self
+
+    def capabilities(self, verbose=False, absinfo=True):
+        if absinfo or 3 not in self.events:
+            return self.events
+        else:
+            events = self.events.copy()
+            events[3] = [code for code, _ in self.events[3]]
+            return events
+
+    def write(self, type, code, value):
+        self.write_count += 1
+        event = new_event(type, code, value, time.time())
+        uinput_write_history.append(event)
+        uinput_write_history_pipe[1].send(event)
+        self.write_history.append(event)
+        logger.info(
+            '%s %s written to "%s"',
+            (type, code, value),
+            get_evdev_constant_name(type, code),
+            self.name,
+        )
+
+    def syn(self):
+        pass
+
+
+class InputDevice(UInputMock):
+    # Inherit write and syn specifically
+
     # expose as existing attribute, otherwise the patch for
     # evdev < 1.0.0 will crash the test
     path = None
@@ -89,6 +133,9 @@ class InputDevice:
         setup_pipe(self._fixture)
 
         self.fd = pending_events[self._fixture][1].fileno()
+
+        self.write_count = 0
+        self.write_history = []
 
     def push_events(self, events):
         push_events(self._fixture, events)
@@ -207,48 +254,6 @@ class InputDevice:
 
     def leds(self):
         return []
-
-
-uinputs = {}
-
-
-class UInputMock:
-    def __init__(
-        self, events=None, name="unnamed", phys="py-evdev-uinput", *args, **kwargs
-    ):
-        self.fd = 0
-        self.write_count = 0
-        self.device = InputDevice("justdoit")
-        self.name = name
-        self.events = events
-        self.phys = phys
-        self.write_history = []
-
-        uinputs[name] = self
-
-    def capabilities(self, verbose=False, absinfo=True):
-        if absinfo or 3 not in self.events:
-            return self.events
-        else:
-            events = self.events.copy()
-            events[3] = [code for code, _ in self.events[3]]
-            return events
-
-    def write(self, type, code, value):
-        self.write_count += 1
-        event = new_event(type, code, value, time.time())
-        uinput_write_history.append(event)
-        uinput_write_history_pipe[1].send(event)
-        self.write_history.append(event)
-        logger.info(
-            '%s %s written to "%s"',
-            (type, code, value),
-            get_evdev_constant_name(type, code),
-            self.name,
-        )
-
-    def syn(self):
-        pass
 
 
 def patch_evdev():
