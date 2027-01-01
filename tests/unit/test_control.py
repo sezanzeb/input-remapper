@@ -25,6 +25,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 import subprocess
+import sys
 
 from inputremapper.bin.input_remapper_control import InputRemapperControlBin
 from inputremapper.configs.global_config import GlobalConfig
@@ -380,21 +381,65 @@ class TestControl(unittest.TestCase):
 
     @patch.object(Daemon, "quit")
     def test_quit(self, quit_mock: MagicMock) -> None:
-        group = groups.find(key="Foo Device 2")
-        assert group is not None
-        preset = "preset9"
-
         daemon = self.daemon
 
         self.input_remapper_control.set_daemon(daemon)
 
         self.input_remapper_control.communicate(
             command="quit",
-            preset=preset,
-            device=group.paths[0],
+            preset=None,
+            device=None,
         )
 
         quit_mock.assert_called_once()
+
+    @patch.object(Daemon, "quit")
+    @patch.object(sys, "exit", side_effect=SystemExit)
+    def test_quit_no_daemon(
+        self,
+        exit_mock: MagicMock,
+        quit_mock: MagicMock,
+    ) -> None:
+        with self.assertRaisesRegex(SystemExit, ""):
+            InputRemapperControlBin.main(
+                options(
+                    command="quit",
+                    preset=None,
+                    device=None,
+                    list_devices=False,
+                    key_names=False,
+                    debug=False,
+                    version=False,
+                )
+            )
+
+        quit_mock.assert_not_called()
+        exit_mock.assert_called_once_with(5)
+
+    @patch.object(Daemon, "quit")
+    @patch.object(sys, "exit", side_effect=SystemExit)
+    def test_uses_systemd_exit_status(
+        self,
+        exit_mock: MagicMock,
+        quit_mock: MagicMock,
+    ) -> None:
+        os.environ["EXIT_STATUS"] = "123"
+
+        with self.assertRaisesRegex(SystemExit, ""):
+            InputRemapperControlBin.main(
+                options(
+                    command="quit",
+                    preset=None,
+                    device=None,
+                    list_devices=False,
+                    key_names=False,
+                    debug=False,
+                    version=False,
+                )
+            )
+
+        quit_mock.assert_not_called()
+        exit_mock.assert_called_once_with(123)
 
     def test_internals_reader(self):
         with patch.object(os, "system") as os_system_patch:

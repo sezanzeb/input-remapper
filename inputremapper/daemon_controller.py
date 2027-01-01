@@ -560,5 +560,5 @@ class DaemonController:
         try:
             return os.stat(path).st_uid
         except FileNotFoundError:
-            logger.debug('File "%s" not found', path)
+            logger.error('File "%s" not found', path)
             return None

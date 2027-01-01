@@ -5,6 +5,9 @@ Requires=dbus.service
 After=dbus.service
 
 [Service]
+# Be careful with configuring service restarts. Anyone can use
+# `input-remapper-control --command quit` as a safety feature. If the service restarts
+# in that case, a malicious shell could take over input-remapper via set-config-dir.
 Type=dbus
 BusName=inputremapper.Control
 ExecStart=/usr/bin/input-remapper-service
