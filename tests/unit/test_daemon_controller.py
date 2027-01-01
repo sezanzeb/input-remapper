@@ -228,6 +228,21 @@ class TestDaemonControllerPermissions(TestDaemonControllerPermissionsBase):
         self.daemon.set_config_dir.assert_not_called()
         self.daemon.stop_all.assert_not_called()
 
+    def test_set_config_dir_handles_missing_files(self) -> None:
+        with (
+            self.mock_caller_uid(1001),
+            self.assertRaisesRegex(PermissionError, "does not exist"),
+            self.mock_logged_in_users([1001]),
+            self.mock_logind_installed(False),
+        ):
+            self.daemon_controller.set_config_dir(
+                "missing-file",
+                call_info=self.call_info,
+            )
+
+        self.daemon.set_config_dir.assert_not_called()
+        self.daemon.stop_all.assert_not_called()
+
     def test_set_config_dir_denies_caller_not_owning_current_config_2(self) -> None:
         with (
             self.mock_stat(

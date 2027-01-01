@@ -104,6 +104,11 @@ class DaemonProxy(Protocol):  # pragma: no cover
     def quit(self) -> None: ...
 
 
+# TODO When calling over dbus, errors print with a stack trace, which I suppose is a
+#  dasbus feature? Some better dbus api error response would e cool. Maybe a json that
+#  can contain an error field. Is there any sort of convention?
+
+
 class DaemonController:
     """Starts injecting keycodes based on the configuration.
 
@@ -387,7 +392,7 @@ class DaemonController:
 
         if (
             previous_config_dir is None
-            or os.stat(previous_config_dir).st_uid != self._get_caller_uid(call_info)
+            or self._get_file_uid(previous_config_dir) != self._get_caller_uid(call_info)
         ):
             logger.info("User changed")
             # user changed
@@ -434,10 +439,8 @@ class DaemonController:
             # No config dir set, first come first serve
             return
 
-        try:
-            config_owner_uid = os.stat(path).st_uid
-        except FileNotFoundError:
-            logger.debug('Config file "%s" not found', path)
+        config_owner_uid = self._get_file_uid(path)
+        if config_owner_uid is None:
             return
 
         try:
@@ -514,10 +517,8 @@ class DaemonController:
         if path is None:
             return False
 
-        try:
-            uid = os.stat(path).st_uid
-        except FileNotFoundError:
-            logger.error('Config "%s" not found', path)
+        uid = self._get_file_uid(path)
+        if uid is None:
             return False
 
         return self._is_logged_in_user(uid)
@@ -554,3 +555,10 @@ class DaemonController:
         except PermissionError:
             logger.error("Permission denied for session")
             raise
+
+    def _get_file_uid(self, path: str) -> int | None:
+        try:
+            return os.stat(path).st_uid
+        except FileNotFoundError:
+            logger.debug('File "%s" not found', path)
+            return None
