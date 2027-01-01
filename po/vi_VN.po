@@ -1,5 +1,5 @@
 # Vietnamese translation for input-remapper.
-# Copyright (C) 2026 sezanzeb <4t1pzast9@mozmail.com>
+# Copyright (C) 2027 sezanzeb <kbh6fpwuk@mozmail.com>
 # This file is distributed under the same license as the input-remapper package.
 #
 msgid ""
@@ -549,12 +549,12 @@ msgstr "dừng áp dụng ánh xạ"
 
 #: data/input-remapper.glade:1502
 msgid ""
-"© 2026 Sezanzeb 4t1pzast9@mozmail.com\n"
+"© 2027 sezanzeb kbh6fpwuk@mozmail.com\n"
 "This program comes with absolutely no warranty.\n"
 "See the <a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GNU General "
 "Public License, version 3 or later</a> for details."
 msgstr ""
-"© 2026 Sezanzeb 4t1pzast9@mozmail.com\n"
+"© 2027 sezanzeb kbh6fpwuk@mozmail.com\n"
 "Chương trình này đi kèm hoàn toàn không có bảo hành.\n"
 "Xem <a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">Giấy phép Công "
 "cộng GNU, phiên bản 3 trở lên</a> để biết chi tiết."
