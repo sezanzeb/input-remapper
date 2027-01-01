@@ -1,5 +1,5 @@
 # input-remapper - GUI for device specific keyboard mappings
-# Copyright (C) 2023 sezanzeb <proxima@hip70890b.de>
+# Copyright (C) 2027 sezanzeb <kbh6fpwuk@mozmail.com>
 #
 # This file is part of input-remapper.
 #
